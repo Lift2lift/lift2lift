@@ -169,7 +169,7 @@ assumes or would like from the database side.
   when it has a fresh quote. Otherwise it leaves the column out and keeps
   `resort_id`, `trip_type`, `leave_from` / `drop_off` as they were, so the
   trigger keeps the ride's miles. The app forces a new quote itself when the
-  mountain or trip type changes.
+  mountain or the town end (pickup vs drop-off) changes.
 - **`drop_off` on insert/update.** Always sent: the label for `from_mountain`,
   `''` for the other trip types.
 - **Quote errors.** If an insert/update fails and the error message matches
@@ -181,10 +181,17 @@ assumes or would like from the database side.
   the other functions. Write them to be shown to people.
 - **`place-search`.** `suggest` is called only for 2+ characters, `q` trimmed
   to 120, debounced 300 ms, with a UUID v4 `session_token` that is replaced
-  after each `retrieve`. The retrieve `label` becomes the ride label (cut to 80
-  characters in the app); if it's empty the app uses "name, address".
-- **`route-quote`.** For a typed address the app sends `label` cut to 80
-  characters. It uses the returned `label` for `leave_from` / `drop_off`.
+  after each `retrieve`. The app reads `{ place_id, label }` from `retrieve`
+  (no coordinates), and shows `label` cut to 80 characters; if it's empty the
+  app uses "name, address".
+- **`route-quote`.** The app sends `pickup_spot_id` or `place_id`, never
+  coordinates, and waits 600 ms after the last change of mountain, trip end or
+  place before quoting (rate limit: 60 an hour). A 404 for a `place_id` clears
+  the searched address and shows the function's message ("Search for that place
+  again."). The returned `label` becomes `leave_from` / `drop_off`.
+- **Editing and trip type.** The app keeps a ride's miles when the trip type
+  changes within the same town end (`round_trip` and `to_mountain`), matching
+  the server.
 - **`my_school()`.** The app accepts either a JSON object or a one-row set, and
   falls back to `name` when `short_name` is null.
 - **Other people's school badge.** `my_school()` only covers the signed-in
@@ -235,9 +242,24 @@ What the backend (`supabase/migrations/20261129000022_schools_and_route_miles.sq
   promoted (it goes back to having no admins). Joining runs in an after-insert/update trigger on
   `auth.users` that fires after `on_auth_user_created`, so the profile exists. Changing to another
   address at the same school re-adds someone who had left.
+- **Server-side places (after review).** `place-search` `retrieve` no longer returns coordinates. It
+  saves the place in `searched_places (id, user_id, label ≤ 80, lat, lon, created_at, expires_at = +60
+  min)` (Colorado bbox checks, no client access) and returns `{ place_id, label }`; a place outside
+  Colorado gets 400 "Pick a place in Colorado.". `route-quote` takes `{ resort_id, trip_end,
+  pickup_spot_id }` or `{ resort_id, trip_end, place_id }` only (exactly one of the two; the
+  `{ lat, lon, label }` body is gone). A place must be the caller's and unexpired, else 404 "Search for
+  that place again."; the same `place_id` can be quoted again for another mountain or trip end.
+- **Purging.** `purge_stale_locations()` (security definer, service role only) deletes `route_quotes`,
+  `searched_places` and `edge_calls` rows older than a day, for everyone. Both functions call it on
+  every request and `send-ride-reminders` (cron, every minute) calls it too. A new quote deletes that
+  person's other unused quotes, so each person has at most one.
+- **Rate limits.** `edge_calls (user_id, fn, at)` (service role only), recorded before Mapbox is
+  called: `place-search` at most 200 calls per person per hour (429 "Too many searches. Try again in a
+  bit."), `route-quote` at most 60 (429). This replaces the earlier unused-quote count.
 - **`place-search`.** `suggest` needs `q` of 2–200 characters and a `session_token` of 8–64 letters,
-  digits or dashes (a UUID works). `retrieve` returns `label` as the place name plus its locality when
-  that fits in 80 characters. No caching.
-- **`route-quote`.** Errors: 400 bad input or a point outside Colorado, 404 unknown pickup spot, 422 no
-  driving route, 429 more than 30 unused quotes in the last hour, 502 Mapbox failure, 503 no
-  `MAPBOX_TOKEN`. Minimum 0.1 miles. `one_way_miles` is returned as a number.
+  digits or dashes (a UUID works). `retrieve`'s `label` is the place name plus its locality when that
+  fits in 80 characters. No caching.
+- **`route-quote`.** Errors: 400 bad input or a point outside Colorado, 404 unknown pickup spot or
+  missing/expired place, 422 no driving route, 429 over the hourly limit, 500 limit or database
+  failure, 502 Mapbox failure, 503 no `MAPBOX_TOKEN`. Minimum 0.1 miles. `one_way_miles` is returned as
+  a number.

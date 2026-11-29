@@ -8,18 +8,19 @@ import { Chip, ChipRow, Field, Label } from './ui';
 /**
  * The town end of a ride (pickup, or drop-off for a ride down): a one-tap spot,
  * an address from search, or (editing) the spot the ride already has.
- * Coordinates stay in memory only, until the route quote is made.
+ * A searched address is only a server-side place id (good for 60 minutes) and
+ * its name: the app never handles coordinates.
  */
 export type TownPlace =
   | { kind: 'spot'; id: string; label: string }
-  | { kind: 'address'; label: string; lat: number; lon: number }
+  | { kind: 'address'; placeId: string; label: string }
   | { kind: 'existing'; label: string };
 
 /** Same key for the same place, so quotes can be matched to what's picked. */
 export function placeKey(p: TownPlace | null) {
   if (!p) return '';
   if (p.kind === 'spot') return `spot:${p.id}`;
-  if (p.kind === 'address') return `addr:${p.lat.toFixed(5)},${p.lon.toFixed(5)}:${p.label}`;
+  if (p.kind === 'address') return `place:${p.placeId}`;
   return `existing:${p.label}`;
 }
 
@@ -110,7 +111,7 @@ export function PlacePicker({
       const place = await api.placeRetrieve(s.id, session.current);
       session.current = randomUuid(); // retrieve ends the session
       const name = (place.label || [s.name, s.address].filter(Boolean).join(', ')).trim().slice(0, 80);
-      onChange({ kind: 'address', label: name, lat: place.lat, lon: place.lon });
+      onChange({ kind: 'address', placeId: place.placeId, label: name });
       closeSearch();
     } catch (e) {
       setError((e as Error).message);

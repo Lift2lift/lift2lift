@@ -2,6 +2,7 @@ import { TERMS_VERSION } from './legal';
 import type { Session as SupabaseSession, SupabaseClient } from '@supabase/supabase-js';
 import { friendlyError } from './errors';
 import { fetchForecast } from './forecast';
+import { PlaceGoneError } from './types';
 import type { Api, BoardRide, PickupSpot, PlacePoint, PlaceSuggestion, RouteQuote, School, SeatRequest, SeatStatus, ChatMessage, Community, CommunityEvent, CommunityPage, CommunityRole, GoogleCalendarChoice, JoinCommunityResult, PopularCommunity, DriverVerification, FriendPerson, FriendState, Gender, PendingReview, PickedPhoto, ProfileFields, ProfilePage, RatingSummary, Review, SeatLegs, Session, Trip, TripType } from './types';
 
 type BoardRow = {
@@ -207,15 +208,18 @@ export function createApi(supabase: SupabaseClient): Api {
 
   /**
    * Calls an edge function. Rejects with the function's own `error` message when it sends one
-   * (ours are written to show), otherwise with `fallback`.
+   * (ours are written to show), otherwise with `fallback`. The error carries the HTTP status when there is one.
    */
   async function invokeFn<T>(name: string, body: Record<string, unknown>, fallback: string): Promise<T> {
     let message = fallback;
+    let status: number | undefined;
     try {
       const { data, error } = await supabase.functions.invoke(name, { body });
       if (!error) return data as T;
+      const context = (error as { context?: Response }).context;
+      status = typeof context?.status === 'number' ? context.status : undefined;
       try {
-        const b = await (error as { context?: Response }).context?.json();
+        const b = await context?.json();
         if (typeof b?.error === 'string' && b.error) message = b.error;
       } catch {
         // keep the fallback message
@@ -223,7 +227,7 @@ export function createApi(supabase: SupabaseClient): Api {
     } catch {
       // keep the fallback message
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status });
   }
 
   // ride_board columns: falls back to the older list if the view doesn't have the miles yet.
@@ -970,19 +974,26 @@ export function createApi(supabase: SupabaseClient): Api {
       return (data?.suggestions ?? []).map((x) => ({ id: String(x.id), name: String(x.name ?? ''), address: String(x.address ?? '') }));
     },
     async placeRetrieve(id, sessionToken) {
-      const data = await invokeFn<PlacePoint>('place-search', { action: 'retrieve', id, session_token: sessionToken }, "Couldn't find that place. Try another.");
-      if (!data || typeof data.lat !== 'number' || typeof data.lon !== 'number') throw new Error("Couldn't find that place. Try another.");
-      return { label: String(data.label ?? ''), lat: data.lat, lon: data.lon };
+      const data = await invokeFn<{ place_id: string; label: string }>(
+        'place-search',
+        { action: 'retrieve', id, session_token: sessionToken },
+        "Couldn't find that place. Try another.",
+      );
+      if (!data?.place_id) throw new Error("Couldn't find that place. Try another.");
+      return { placeId: String(data.place_id), label: String(data.label ?? '') } satisfies PlacePoint;
     },
     async routeQuote(req) {
       const body: Record<string, unknown> = { resort_id: req.resortId, trip_end: req.tripEnd };
       if ('pickupSpotId' in req) body.pickup_spot_id = req.pickupSpotId;
-      else Object.assign(body, { lat: req.lat, lon: req.lon, label: req.label.trim().slice(0, 80) });
-      const data = await invokeFn<{ quote_id: string; one_way_miles: number | string; label: string; expires_at: string }>(
-        'route-quote',
-        body,
-        "Couldn't work out the miles for that spot. Try again.",
-      );
+      else body.place_id = req.placeId;
+      let data: { quote_id: string; one_way_miles: number | string; label: string; expires_at: string } | null;
+      try {
+        data = await invokeFn('route-quote', body, "Couldn't work out the miles for that spot. Try again.");
+      } catch (e) {
+        // A searched place lasts 60 minutes on the server.
+        if ('placeId' in req && (e as { status?: number }).status === 404) throw new PlaceGoneError((e as Error).message || 'Search for that place again.');
+        throw e;
+      }
       const m = miles(data?.one_way_miles);
       if (!data?.quote_id || m == null) throw new Error("Couldn't work out the miles for that spot. Try again.");
       return { quoteId: data.quote_id, oneWayMiles: m, label: String(data.label ?? ''), expiresAt: data.expires_at } satisfies RouteQuote;

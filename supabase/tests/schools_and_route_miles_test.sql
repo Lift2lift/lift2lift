@@ -140,35 +140,47 @@ with q as (
   returning id)
 insert into qt select 'sam_breck', id from q;
 
+-- Route quotes, searched places and edge call logs: no client access at all.
 do $$
-declare r text;
+declare
+  r text;
+  t text;
 begin
   foreach r in array array['authenticated', 'anon'] loop
-    execute format('set local role %I', r);
-    perform set_config('request.jwt.claim.sub', '5c000000-0000-4000-8000-000000000001', true);
+    foreach t in array array['route_quotes', 'searched_places', 'edge_calls'] loop
+      execute format('set local role %I', r);
+      perform set_config('request.jwt.claim.sub', '5c000000-0000-4000-8000-000000000001', true);
+      begin
+        execute format('select 1 from public.%I', t);
+        raise exception 'FAIL: % read %', r, t;
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        execute format('insert into public.%I (user_id) values (%L)', t, '5c000000-0000-4000-8000-000000000001');
+        raise exception 'FAIL: % wrote %', r, t;
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        execute format('update public.%I set user_id = user_id', t);
+        raise exception 'FAIL: % changed %', r, t;
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        execute format('delete from public.%I', t);
+        raise exception 'FAIL: % deleted %', r, t;
+      exception when insufficient_privilege then null;
+      end;
+      reset role;
+    end loop;
     begin
-      perform 1 from public.route_quotes;
-      raise exception 'FAIL: % read quotes', r;
-    exception when insufficient_privilege then null;
-    end;
-    begin
-      insert into public.route_quotes (user_id, resort_id, trip_end, label, lat, lon, one_way_miles)
-      values ('5c000000-0000-4000-8000-000000000001', 'breck', 'pickup', 'Fake', 39.75, -105.0, 1.0);
-      raise exception 'FAIL: % wrote a quote', r;
-    exception when insufficient_privilege then null;
-    end;
-    begin
-      update public.route_quotes set one_way_miles = 500;
-      raise exception 'FAIL: % changed a quote', r;
-    exception when insufficient_privilege then null;
-    end;
-    begin
-      delete from public.route_quotes;
-      raise exception 'FAIL: % deleted quotes', r;
-    exception when insufficient_privilege then null;
+      execute format('set local role %I', r);
+      perform public.purge_stale_locations();
+      raise exception 'FAIL: % ran purge_stale_locations', r;
+    exception when insufficient_privilege then reset role;
     end;
     reset role;
   end loop;
+  assert has_function_privilege('service_role', 'public.purge_stale_locations()', 'execute'), 'service role purges';
 end $$;
 
 -- Day 30 from now, Mountain Time.
@@ -604,6 +616,40 @@ do $$ begin
   assert not exists (select 1 from public.pickup_spots where label = 'Golden – Mines campus'), 'old general Golden spot gone';
   assert not exists (select 1 from public.pickup_spots where lat not between 36.9 and 41.1 or lon not between -109.1 and -102.0),
     'every spot is in Colorado';
+end $$;
+
+-- ===== Stale location data is purged for everyone =====
+delete from public.route_quotes;
+delete from public.searched_places;
+delete from public.edge_calls;
+insert into public.route_quotes (user_id, resort_id, trip_end, label, lat, lon, one_way_miles, created_at, expires_at) values
+  ('5c000000-0000-4000-8000-000000000001', 'breck', 'pickup', 'Old Sam', 40.0, -105.27, 50.0, now() - interval '25 hours', now() - interval '24 hours'),
+  ('5c000000-0000-4000-8000-000000000003', 'breck', 'pickup', 'Old Mia', 39.75, -105.22, 30.0, now() - interval '3 days', now() - interval '3 days'),
+  ('5c000000-0000-4000-8000-000000000004', 'breck', 'pickup', 'Fresh Tess', 39.75, -105.0, 80.0, now() - interval '2 hours', now() - interval '1 hour');
+insert into public.searched_places (user_id, label, lat, lon, created_at, expires_at) values
+  ('5c000000-0000-4000-8000-000000000001', 'Old place', 40.0, -105.27, now() - interval '2 days', now() - interval '2 days'),
+  ('5c000000-0000-4000-8000-000000000004', 'Old place', 39.75, -105.0, now() - interval '25 hours', now() - interval '24 hours'),
+  ('5c000000-0000-4000-8000-000000000003', 'Fresh place', 39.75, -105.22, now() - interval '5 minutes', now() + interval '55 minutes');
+insert into public.edge_calls (user_id, fn, at) values
+  ('5c000000-0000-4000-8000-000000000001', 'place-search', now() - interval '25 hours'),
+  ('5c000000-0000-4000-8000-000000000003', 'route-quote', now() - interval '2 days'),
+  ('5c000000-0000-4000-8000-000000000004', 'route-quote', now() - interval '10 minutes');
+-- Coordinates outside Colorado can't be stored.
+do $$ begin
+  begin
+    insert into public.searched_places (user_id, label, lat, lon) values ('5c000000-0000-4000-8000-000000000001', 'Utah', 40.6, -111.9);
+    raise exception 'FAIL: place outside Colorado stored';
+  exception when check_violation then null;
+  end;
+end $$;
+set role service_role;
+select public.purge_stale_locations();
+reset role;
+do $$ begin
+  assert (select array_agg(label) from public.route_quotes) = array['Fresh Tess'], 'only the fresh quote is left';
+  assert (select array_agg(label) from public.searched_places) = array['Fresh place'], 'only the fresh place is left';
+  assert (select count(*) from public.edge_calls) = 1
+     and exists (select 1 from public.edge_calls where user_id = '5c000000-0000-4000-8000-000000000004'), 'only the fresh call is left';
 end $$;
 
 select 'ALL SCHOOL AND ROUTE MILES TESTS PASSED' as result;

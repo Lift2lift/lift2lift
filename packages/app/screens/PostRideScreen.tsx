@@ -11,6 +11,7 @@ import { forecastFor } from '../lib/forecast';
 import { RESORT_BY_ID, RESORTS } from '../lib/resorts';
 import { CARPOOL_DISCLAIMER, earliestDeparture, MAX_PASSENGERS, maxGasPerRider, mileageCents, tripGasCap, tripMiles } from '../lib/rules';
 import { mySeatOn, oneWayShare, TRIP_LABEL } from '../lib/trips';
+import { isPlaceGone } from '../lib/types';
 import type { Community, CommunityEvent, EditableRide, PickupSpot, RouteQuote, RouteQuoteRequest, TripEnd, TripType } from '../lib/types';
 import { useTheme } from '../lib/theme';
 import { useForecast } from '../lib/useForecast';
@@ -25,13 +26,15 @@ const NEARBY = 12; // closest mountains shown before "All mountains"
 const DAYS_AHEAD = 60; // how far out a ride can be posted
 /** Re-quote before posting when a quote has less than this left (quotes last 60 minutes). */
 const QUOTE_MARGIN_MS = 2 * 60 * 1000;
+/** route-quote is rate limited (60 an hour), so wait for the picks to settle before quoting. */
+const QUOTE_DEBOUNCE_MS = 600;
 const pad = (n: number) => String(n).padStart(2, '0');
 const tripEndOf = (tt: TripType): TripEnd => (tt === 'from_mountain' ? 'drop_off' : 'pickup');
 const fmtMiles = (m: number) => String(Math.round(m * 10) / 10);
 
 function quoteRequest(resortId: string, tripEnd: TripEnd, place: TownPlace): RouteQuoteRequest | null {
   if (place.kind === 'spot') return { resortId, tripEnd, pickupSpotId: place.id };
-  if (place.kind === 'address') return { resortId, tripEnd, lat: place.lat, lon: place.lon, label: place.label };
+  if (place.kind === 'address') return { resortId, tripEnd, placeId: place.placeId };
   return null;
 }
 
@@ -74,7 +77,18 @@ export function PostRideScreen({
   const [returnTime, setReturnTime] = useState('16:00');
   const [returnMeet, setReturnMeet] = useState('');
   // The town end of the trip: the pickup (up / round trip) or the drop-off (ride down).
-  const [town, setTown] = useState<TownPlace | null>(null);
+  const [town, setTownState] = useState<TownPlace | null>(null);
+  // Why the searched address was cleared (it ran out on the server), until another spot is picked.
+  const [townNotice, setTownNotice] = useState<string | null>(null);
+  const setTown = (p: TownPlace | null) => {
+    setTownState(p);
+    setTownNotice(null);
+  };
+  /** The searched place ran out on the server: clear it so the driver searches again. */
+  const dropGonePlace = (place: TownPlace, message: string) => {
+    setTownState((cur) => (cur && placeKey(cur) === placeKey(place) ? null : cur));
+    setTownNotice(message);
+  };
   // Rides down: where to meet at the mountain.
   const [mountainMeet, setMountainMeet] = useState('');
   const [spots, setSpots] = useState<PickupSpot[] | null>(null);
@@ -214,7 +228,7 @@ export function PostRideScreen({
   // mountain, the trip end or the spot changes. Editing keeps the ride's miles while none of those change.
   const tripEnd = tripEndOf(tripType);
   const keepMiles =
-    !!original && original.oneWayMiles != null && town?.kind === 'existing' && resortId === original.resortId && tripType === original.tripType
+    !!original && original.oneWayMiles != null && town?.kind === 'existing' && resortId === original.resortId && tripEnd === tripEndOf(original.tripType)
       ? original.oneWayMiles
       : null;
   const quoteKey = resortId && town && town.kind !== 'existing' ? `${resortId}|${tripEnd}|${placeKey(town)}` : '';
@@ -227,16 +241,23 @@ export function PostRideScreen({
     const req = quoteKey && place ? quoteRequest(resortId, tripEnd, place) : null;
     if (!req) return;
     let stale = false;
+    // Spinner right away; the request waits until the picks stop changing.
     setQuoteState({ key: quoteKey, quote: null, error: null });
-    api.routeQuote(req)
-      .then((quote) => {
-        if (!stale) setQuoteState({ key: quoteKey, quote, error: null });
-      })
-      .catch((e: Error) => {
-        if (!stale) setQuoteState({ key: quoteKey, quote: null, error: e.message });
-      });
+    const timer = setTimeout(() => {
+      api
+        .routeQuote(req)
+        .then((quote) => {
+          if (!stale) setQuoteState({ key: quoteKey, quote, error: null });
+        })
+        .catch((e: Error) => {
+          if (stale) return;
+          if (isPlaceGone(e) && place) dropGonePlace(place, e.message);
+          else setQuoteState({ key: quoteKey, quote: null, error: e.message });
+        });
+    }, QUOTE_DEBOUNCE_MS);
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
     // quoteKey covers the mountain, trip end and place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -344,6 +365,7 @@ export function PostRideScreen({
       if (communityId) nav.replace('/community', { id: communityId });
       else nav.replace('/', { resort: resortId, day });
     } catch (e) {
+      if (isPlaceGone(e)) dropGonePlace(town, e.message);
       setError((e as Error).message);
       setSaving(false);
     }
@@ -512,7 +534,9 @@ export function PostRideScreen({
           spots={spots}
           spotsError={spotsError}
         />
-        {needsRepick ? (
+        {townNotice && !town ? (
+          <Text style={{ color: t.danger, fontSize: 13, lineHeight: 19 }}>{townNotice}</Text>
+        ) : needsRepick ? (
           <Text style={{ color: t.danger, fontSize: 13, lineHeight: 19 }}>
             {`Pick your ${tripType === 'from_mountain' ? 'drop-off' : 'pickup'} spot again so we can work out the miles${resortId ? ` to ${RESORT_BY_ID[resortId].name}` : ''}.`}
           </Text>

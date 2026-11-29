@@ -25,7 +25,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         'Profile: what you choose to add, such as gender, ski or snowboard, home mountain, year and major, hometown, bio, Instagram handle, quick answers and interests.',
         'Verification: to post rides or call shotgun you verify once. You add a photo of your driver\'s license and a selfie. Drivers also add a photo of their insurance card. See "Photos, ID and biometric data" below.',
         'Rides: rides you post or book, pickup and drop-off spots and times, the driving miles for each ride, contact details you give riders, check-ins, and ride chat messages.',
-        'Address search: when you search for a pickup or drop-off address while posting a ride, what you type goes to Mapbox to find the place, and we use its location to measure the driving miles for the gas cap. We delete that location as soon as the ride is posted, or within a day if it isn\'t, and keep only the place name and the miles.',
+        'Address search: when you search for a pickup or drop-off address while posting a ride, what you type goes to Mapbox to find the place. Our server keeps the place\'s location for up to an hour to measure the driving miles for the gas cap, and deletes it, and any route you didn\'t use, within a day. Your phone never receives it. Rides keep only the place name and the miles.',
         'Community: reviews you write and receive, friends, people you block, and reports you send.',
         'Device: a push notification token so we can send ride reminders, if you allow notifications.',
         'Club calendars: if you are a club admin and connect a Google Calendar, the calendar data described in "Club calendars and Google data" below. A pasted calendar link is covered there too.',

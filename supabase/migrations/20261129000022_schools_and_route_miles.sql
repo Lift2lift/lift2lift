@@ -12,6 +12,9 @@
 --    drop-off) point and the mountain and stores them here for an hour. A ride sends the quote's id in
 --    rides.route_quote_id; a trigger copies the miles and the spot's name onto the ride, then deletes the
 --    quote, so rides never keep coordinates. Nobody can read or write quotes from the app.
+--    A searched address is kept server-side in searched_places (the app only gets its id), so the
+--    coordinates and label behind a quote never come from the app. purge_stale_locations() deletes
+--    quotes, searched places and edge_calls (per-person rate limits) older than a day, for everyone.
 -- 5. The gas cap uses the ride's own miles when it has them (C.R.S. 43-1-127: no more than the driver's
 --    cost). Rides without miles (posted by the App Store build already in people's hands) keep the old
 --    cap from resorts.round_trip_miles. Remove that fallback once that build is gone.
@@ -90,6 +93,55 @@ create index route_quotes_user_idx on public.route_quotes (user_id, created_at);
 alter table public.route_quotes enable row level security;
 -- No policies: the app can't read or write quotes at all. The service role bypasses RLS.
 revoke all on public.route_quotes from anon, authenticated;
+
+-- A place found with address search (place-search retrieve), kept on the server so route-quote never
+-- takes coordinates or a label from the app. The app only gets the id and the label back.
+create table public.searched_places (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  label text not null check (char_length(trim(label)) between 1 and 80),
+  lat double precision not null check (lat between 36.99 and 41.01),
+  lon double precision not null check (lon between -109.07 and -102.03),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '60 minutes'
+);
+
+create index searched_places_user_idx on public.searched_places (user_id, created_at);
+create index searched_places_created_idx on public.searched_places (created_at);
+create index route_quotes_created_idx on public.route_quotes (created_at);
+
+alter table public.searched_places enable row level security;
+revoke all on public.searched_places from anon, authenticated;
+
+-- One row per call to a metered edge function (place-search, route-quote), for per-person hourly limits.
+create table public.edge_calls (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  fn text not null check (fn in ('place-search', 'route-quote')),
+  at timestamptz not null default now()
+);
+
+create index edge_calls_user_idx on public.edge_calls (user_id, fn, at);
+create index edge_calls_at_idx on public.edge_calls (at);
+
+alter table public.edge_calls enable row level security;
+revoke all on public.edge_calls from anon, authenticated;
+
+-- Deletes location data and call logs older than a day, for everyone. The edge functions call it on
+-- every request and send-ride-reminders every minute, so nobody's coordinates outlive a day even if
+-- they never come back.
+create function public.purge_stale_locations()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  delete from public.route_quotes where created_at < now() - interval '1 day';
+  delete from public.searched_places where created_at < now() - interval '1 day';
+  delete from public.edge_calls where at < now() - interval '1 day';
+$$;
+
+revoke execute on function public.purge_stale_locations() from public, anon, authenticated;
+grant execute on function public.purge_stale_locations() to service_role;
 
 ------------------------------------------------------------------------------
 -- 4. CU Boulder, its spots and the general Front Range spots

@@ -308,12 +308,22 @@ export type School = { id: string; name: string; shortName: string };
 export type PickupSpot = { id: string; label: string; schoolId: string | null };
 /** An address search result (Mapbox Search Box, through the place-search function). */
 export type PlaceSuggestion = { id: string; name: string; address: string };
-export type PlacePoint = { label: string; lat: number; lon: number };
+/** A place picked from search. The server keeps its location for 60 minutes under placeId; the app never sees coordinates. */
+export type PlacePoint = { placeId: string; label: string };
 /** Which end of the trip a quote is for: pickup (to_mountain / round_trip) or drop_off (from_mountain). */
 export type TripEnd = 'pickup' | 'drop_off';
 export type RouteQuoteRequest =
   | { resortId: string; tripEnd: TripEnd; pickupSpotId: string }
-  | { resortId: string; tripEnd: TripEnd; lat: number; lon: number; label: string };
+  | { resortId: string; tripEnd: TripEnd; placeId: string };
+/** route-quote no longer has that searched place (they last 60 minutes): search again. */
+export class PlaceGoneError extends Error {
+  readonly placeGone = true;
+}
+/** Checks the marker, not instanceof, so it holds however the class gets transpiled. */
+export function isPlaceGone(e: unknown): e is PlaceGoneError {
+  return !!e && (e as { placeGone?: unknown }).placeGone === true;
+}
+
 /** Server-measured driving miles for one ride's town end. Good for 60 minutes; send quoteId with the ride. */
 export type RouteQuote = { quoteId: string; oneWayMiles: number; label: string; expiresAt: string };
 
@@ -550,7 +560,10 @@ export interface Api {
   placeSuggest(query: string, sessionToken: string): Promise<PlaceSuggestion[]>;
   /** The place behind a suggestion. Ends the search session. */
   placeRetrieve(id: string, sessionToken: string): Promise<PlacePoint>;
-  /** Driving miles from a pickup spot or point to a mountain, measured on the server. */
+  /**
+   * Driving miles from a pickup spot or searched place to a mountain, measured on the server.
+   * Rejects with a PlaceGoneError (see isPlaceGone) when the searched place has run out (search again).
+   */
   routeQuote(req: RouteQuoteRequest): Promise<RouteQuote>;
 
   /** Your Rides: trips I'm driving or riding, upcoming and in progress. */
