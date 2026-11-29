@@ -5,14 +5,20 @@ import { Avatar } from '../components/Avatar';
 import { Stars } from '../components/Stars';
 import { ProfileSafetyActions, ReportSheet } from '../components/Safety';
 import { Button, Card, FormScreen, Label, Loading, Notice } from '../components/ui';
-import { SCHOOL_NAME } from '../lib/config';
+import { GENERIC_SCHOOL_LABEL } from '../lib/config';
 import { clock, DOW, MON } from '../lib/dates';
 import { DISCIPLINE_LABEL, INTEREST_LABEL, PROFILE_PROMPTS } from '../lib/interests';
 import { RESORT_BY_ID } from '../lib/resorts';
 import { useTheme } from '../lib/theme';
+import { useMySchool } from '../lib/useMySchool';
 import type { FriendState, ProfileFriends, ProfilePage, RatingSummary, Review } from '../lib/types';
 import { useApi, useAuth, useNav } from '../providers';
 import { FriendButton, FriendsStrip } from './FriendsScreen';
+
+/** "CU Boulder student", or "College student" when we don't know the school. */
+function schoolBadge(shortName: string | null | undefined) {
+  return shortName ? `${shortName} student` : GENERIC_SCHOOL_LABEL;
+}
 
 /** A link to another website: a real link on the web, the system browser on iOS. */
 function ExternalLink({ href, children }: { href: string; children: string }) {
@@ -189,6 +195,7 @@ export function ProfileScreen({ userId }: { userId?: string }) {
   const { session } = useAuth();
   const id = userId || session?.userId;
   const mine = !!session && id === session.userId;
+  const mySchool = useMySchool();
   const [p, setP] = useState<ProfilePage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ratings, setRatings] = useState<{ summary: RatingSummary; reviews: Review[] } | null>(null);
@@ -435,7 +442,7 @@ export function ProfileScreen({ userId }: { userId?: string }) {
       <View style={{ gap: 8 }}>
         <Label>Verified</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Badge label={`${SCHOOL_NAME} student`} />
+          <Badge label={schoolBadge(mine ? mySchool.school?.shortName : p.schoolShortName)} />
           {p.idVerified ? <Badge label="ID verified · photo matches license" /> : null}
           {p.driverVerified ? <Badge label="Insurance on file" /> : null}
         </View>

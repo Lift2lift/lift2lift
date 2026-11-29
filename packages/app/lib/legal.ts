@@ -4,31 +4,32 @@
  * code does today. Have a lawyer review before launch, and bump the date and
  * TERMS_VERSION whenever either changes.
  */
-import { SCHOOL_NAME, SITE_URL, SUPPORT_EMAIL } from './config';
+import { SITE_URL, SUPPORT_EMAIL } from './config';
 import { CARPOOL_DISCLAIMER } from './rules';
 
-export const LEGAL_UPDATED = 'November 18, 2026';
+export const LEGAL_UPDATED = 'November 29, 2026';
 /** Saved on the account at sign-up (auth user metadata terms_version). */
-export const TERMS_VERSION = '2026-11-18';
+export const TERMS_VERSION = '2026-11-29';
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { title: string; intro: string; sections: LegalSection[] };
 
 export const PRIVACY_POLICY: LegalDoc = {
   title: 'Privacy policy',
-  intro: `Lift2Lift helps ${SCHOOL_NAME} students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `Lift2Lift helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'What we collect',
       body: [
-        `Account: your name, your ${SCHOOL_NAME} email address and a password (stored only as a secure hash by our database provider).`,
+        `Account: your name, your school (.edu) email address and a password (stored only as a secure hash by our database provider).`,
         'Profile: what you choose to add, such as gender, ski or snowboard, home mountain, year and major, hometown, bio, Instagram handle, quick answers and interests.',
         'Verification: to post rides or call shotgun you verify once. You add a photo of your driver\'s license and a selfie. Drivers also add a photo of their insurance card. See "Photos, ID and biometric data" below.',
-        'Rides: rides you post or book, pickup spots and times, contact details you give riders, check-ins, and ride chat messages.',
+        'Rides: rides you post or book, pickup and drop-off spots and times, the driving miles for each ride, contact details you give riders, check-ins, and ride chat messages.',
+        'Address search: when you search for a pickup or drop-off address while posting a ride, what you type goes to Mapbox to find the place. Our server keeps the place\'s location for up to an hour to measure the driving miles for the gas cap, and deletes it, and any route you didn\'t use, within a day. Your phone never receives it. Rides keep only the place name and the miles.',
         'Community: reviews you write and receive, friends, people you block, and reports you send.',
         'Device: a push notification token so we can send ride reminders, if you allow notifications.',
         'Club calendars: if you are a club admin and connect a Google Calendar, the calendar data described in "Club calendars and Google data" below. A pasted calendar link is covered there too.',
-        'We do not collect your location, contacts, browsing history or advertising identifiers.',
+        'Apart from the address search above, we do not collect your location, contacts, browsing history or advertising identifiers.',
       ],
     },
     {
@@ -56,7 +57,7 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       heading: 'How we use it',
       body: [
-        `To run Lift2Lift: confirm you're a ${SCHOOL_NAME} student, show rides, book seats, send ride reminders, run ride chat, and show profiles and reviews.`,
+        `To run Lift2Lift: confirm you're a college student, add you to your school's community if it has one, show rides, book seats, send ride reminders, run ride chat, and show profiles and reviews.`,
         'To keep people safe: verify drivers, enforce Colorado carpool rules, filter abusive language, and review reports.',
         'We do not show ads, we do not sell your data, and we do not track you across other apps or websites.',
       ],
@@ -71,7 +72,7 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       heading: 'Service providers',
       body: [
-        'Supabase (database, sign-in, file storage), Amazon Web Services (license, selfie and insurance checks), Expo and Apple (push notifications), Vercel (website hosting), and Google (the Calendar API, only for clubs whose admin connects a Google Calendar). They process data only to provide their service to us.',
+        'Supabase (database, sign-in, file storage), Amazon Web Services (license, selfie and insurance checks), Expo and Apple (push notifications), Vercel (website hosting), Mapbox (address search, driving miles and drive times), and Google (the Calendar API, only for clubs whose admin connects a Google Calendar). They process data only to provide their service to us.',
         'We share information with law enforcement only when the law requires it or someone\'s safety is at risk.',
       ],
     },
@@ -114,7 +115,7 @@ export const TERMS: LegalDoc = {
     {
       heading: 'Who can use Lift2Lift',
       body: [
-        `You must be at least 18, a current ${SCHOOL_NAME} student with a working school email, and use your real name and your own photo. One account per person.`,
+        `You must be at least 18, a current college student with a working .edu email, and use your real name and your own photo. One account per person.`,
       ],
     },
     {

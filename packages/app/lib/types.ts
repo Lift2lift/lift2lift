@@ -9,6 +9,7 @@ export type Resort = {
   name: string;
   region: string;
   driveMinutes: number;
+  /** Estimated from Boulder. Generic display only; never a specific ride's gas cap. */
   roundTripMiles: number;
   lat: number;
   lon: number;
@@ -29,6 +30,10 @@ export type BoardRide = {
   resortId: string;
   departAt: string; // ISO timestamp
   leaveFrom: string;
+  /** Where a from_mountain ride drops people off in town ('' if not set, or for older rides). */
+  dropOff?: string;
+  /** Driving miles, one way, between the town end and the mountain (from the route quote). Null on older rides. */
+  oneWayMiles?: number | null;
   seatsTotal: number;
   gasPerRider: number;
   gear: string;
@@ -97,6 +102,9 @@ export type Trip = {
   returnAt: string | null;
   leaveFrom: string;
   returnMeet: string;
+  /** from_mountain rides: where the driver drops people off in town. */
+  dropOff?: string;
+  oneWayMiles?: number | null;
   seatsTotal: number;
   gasPerRider: number;
   contact: string;
@@ -182,6 +190,8 @@ export type ProfilePage = ProfileFields & {
   upcoming: { id: string; resortId: string; departAt: string; seatsTotal: number; seatsTaken: number }[];
   /** You blocked this person. The profile shows only their name and an Unblock button. */
   blockedByMe: boolean;
+  /** Their school's short name, if profile_page sends it (null = unknown school). */
+  schoolShortName: string | null;
 };
 
 /* ---------- Safety: reports and blocks ---------- */
@@ -267,7 +277,15 @@ export type NewRide = {
   departAt: string; // ISO timestamp
   returnAt: string | null; // round trips
   returnMeet: string;
+  /** to_mountain / round_trip: the pickup (the server sets it from the quote). from_mountain: where to meet at the mountain. */
   leaveFrom: string;
+  /** from_mountain only: where riders get dropped off in town (the server sets it from the quote). */
+  dropOff: string;
+  /**
+   * The route quote for the town end (pickup, or drop-off for from_mountain). The server copies its miles
+   * and label onto the ride. Null when editing a ride whose mountain, trip type and town end didn't change.
+   */
+  routeQuoteId: string | null;
   seatsTotal: number;
   gasPerRider: number;
   gear: string;
@@ -280,7 +298,34 @@ export type NewRide = {
 };
 
 /** A ride as the driver edits it, plus what's already booked. */
-export type EditableRide = NewRide & { id: string; rideDate: string; riders: number; seatsTakenTo: number; seatsTakenFrom: number };
+export type EditableRide = NewRide & { id: string; rideDate: string; riders: number; seatsTakenTo: number; seatsTakenFrom: number; oneWayMiles: number | null };
+
+/* ---------- Schools, pickup spots and route miles ---------- */
+
+/** The signed-in person's school, from their email. Null for an .edu we don't have a row for. */
+export type School = { id: string; name: string; shortName: string };
+/** A one-tap pickup / drop-off spot. schoolId null = a general Front Range spot. */
+export type PickupSpot = { id: string; label: string; schoolId: string | null };
+/** An address search result (Mapbox Search Box, through the place-search function). */
+export type PlaceSuggestion = { id: string; name: string; address: string };
+/** A place picked from search. The server keeps its location for 60 minutes under placeId; the app never sees coordinates. */
+export type PlacePoint = { placeId: string; label: string };
+/** Which end of the trip a quote is for: pickup (to_mountain / round_trip) or drop_off (from_mountain). */
+export type TripEnd = 'pickup' | 'drop_off';
+export type RouteQuoteRequest =
+  | { resortId: string; tripEnd: TripEnd; pickupSpotId: string }
+  | { resortId: string; tripEnd: TripEnd; placeId: string };
+/** route-quote no longer has that searched place (they last 60 minutes): search again. */
+export class PlaceGoneError extends Error {
+  readonly placeGone = true;
+}
+/** Checks the marker, not instanceof, so it holds however the class gets transpiled. */
+export function isPlaceGone(e: unknown): e is PlaceGoneError {
+  return !!e && (e as { placeGone?: unknown }).placeGone === true;
+}
+
+/** Server-measured driving miles for one ride's town end. Good for 60 minutes; send quoteId with the ride. */
+export type RouteQuote = { quoteId: string; oneWayMiles: number; label: string; expiresAt: string };
 
 export type CommunityRole = 'admin' | 'member';
 
@@ -291,8 +336,10 @@ export type Community = {
   description: string;
   /** Signed link to the community's profile picture, or null. */
   photoUrl: string | null;
-  /** The 9-character code. Admins only (null for members): admins send it out as an invite. */
+  /** The 9-character code. Admins only (null for members): admins send it out as an invite. Always null for a school community. */
   code: string | null;
+  /** Set for a whole-school community: everyone with a confirmed email at that school is in it, and it has no code. */
+  schoolId: string | null;
   role: CommunityRole;
   /** Shown in Popular communities. */
   listed: boolean;
@@ -359,8 +406,10 @@ export type CommunityPage = {
   name: string;
   description: string;
   photoUrl: string | null;
-  /** Admins only. */
+  /** Admins only. Always null for a school community. */
   code: string | null;
+  /** Set for a whole-school community (no code; members join by confirming their school email). */
+  schoolId: string | null;
   listed: boolean;
   myRole: CommunityRole;
   memberCount: number;
@@ -502,6 +551,20 @@ export interface Api {
   setCommunityListed(communityId: string, listed: boolean): Promise<void>;
   /** Live drive time in minutes, with current traffic, from a spot to each mountain (keyed by resort id). */
   getDriveTimes(lat: number, lon: number): Promise<Record<string, number>>;
+
+  /** The signed-in person's school, or null (unknown .edu, or a test account). */
+  mySchool(): Promise<School | null>;
+  /** Your school's pickup spots first, then general ones. */
+  myPickupSpots(): Promise<PickupSpot[]>;
+  /** Address suggestions, biased to Colorado. One `sessionToken` per search session (until a retrieve). */
+  placeSuggest(query: string, sessionToken: string): Promise<PlaceSuggestion[]>;
+  /** The place behind a suggestion. Ends the search session. */
+  placeRetrieve(id: string, sessionToken: string): Promise<PlacePoint>;
+  /**
+   * Driving miles from a pickup spot or searched place to a mountain, measured on the server.
+   * Rejects with a PlaceGoneError (see isPlaceGone) when the searched place has run out (search again).
+   */
+  routeQuote(req: RouteQuoteRequest): Promise<RouteQuote>;
 
   /** Your Rides: trips I'm driving or riding, upcoming and in progress. */
   myTrips(): Promise<Trip[]>;

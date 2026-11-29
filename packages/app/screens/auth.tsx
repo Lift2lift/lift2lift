@@ -7,14 +7,14 @@ import { CARPOOL_DISCLAIMER } from '../lib/rules';
 import { useTheme } from '../lib/theme';
 import { useApi, useNav } from '../providers';
 
-const TAGLINE = 'Rides from the Hill · Colorado';
+const TAGLINE = 'Ski carpools for college students · Colorado';
 const emailProps = {
   autoCapitalize: 'none',
   autoCorrect: false,
   autoComplete: 'email',
   keyboardType: 'email-address',
   textContentType: 'emailAddress',
-  placeholder: 'you@colorado.edu',
+  placeholder: 'you@school.edu',
 } as const;
 
 /** "I agree to the Terms and Privacy policy", required to create an account. */
@@ -174,7 +174,7 @@ export function SignInScreen() {
       <Brand tagline={TAGLINE} />
       <Heading title="Sign in" subtitle="Find a ride or fill your empty seats." />
       {error ? <Notice kind="error">{error}</Notice> : null}
-      <Field label="CU Boulder email" value={email} onChangeText={setEmail} returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} {...emailProps} />
+      <Field label="Email" value={email} onChangeText={setEmail} returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} {...emailProps} />
       <Field
         ref={passwordRef}
         label="Password"
@@ -241,7 +241,7 @@ export function SignUpScreen() {
   return (
     <FormScreen>
       <Brand tagline={TAGLINE} />
-      <Heading title="Create your account" subtitle="For CU Boulder students. Takes 30 seconds." />
+      <Heading title="Create your account" subtitle="For college students with a .edu email. Takes 30 seconds." />
       {error ? <Notice kind="error">{error}</Notice> : null}
       <Field
         label="Name"
@@ -255,8 +255,8 @@ export function SignUpScreen() {
       />
       <Field
         ref={emailRef}
-        label="CU Boulder email"
-        hint="Lift2Lift is just for CU Boulder students. We'll email you a code to confirm it's yours."
+        label="School email (.edu)"
+        hint="Lift2Lift is just for college students. We'll email you a code to confirm it's yours."
         value={email}
         onChangeText={setEmail}
         returnKeyType="next"
@@ -393,7 +393,7 @@ export function ForgotPasswordScreen({ initialEmail = '' }: { initialEmail?: str
   async function sendCode() {
     setError(null);
     const clean = email.trim().toLowerCase();
-    if (!isValidEmail(clean) || !isSchoolEmail(clean)) return setError('Enter the @colorado.edu email you signed up with.');
+    if (!isValidEmail(clean) || !isSchoolEmail(clean)) return setError('Enter the school email (.edu) you signed up with.');
     setLoading(true);
     try {
       await api.sendPasswordReset(clean);
@@ -425,7 +425,7 @@ export function ForgotPasswordScreen({ initialEmail = '' }: { initialEmail?: str
         <Brand tagline={TAGLINE} />
         <Heading title="Reset your password" subtitle="Enter your email and we'll send you a code." />
         {error ? <Notice kind="error">{error}</Notice> : null}
-        <Field label="CU Boulder email" value={email} onChangeText={setEmail} returnKeyType="go" onSubmitEditing={sendCode} {...emailProps} />
+        <Field label="School email (.edu)" value={email} onChangeText={setEmail} returnKeyType="go" onSubmitEditing={sendCode} {...emailProps} />
         <Button title="Send code" onPress={sendCode} loading={loading} />
         <Footer>
           <TextLink onPress={() => nav.replace('/sign-in')}>Back to sign in</TextLink>

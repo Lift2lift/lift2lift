@@ -3,7 +3,7 @@
  * of these (supabase/migrations/…_colorado_carpool_rules.sql); the app uses
  * the same numbers to guide people before they hit an error.
  */
-import { RESORT_BY_ID } from './resorts';
+import type { TripType } from './types';
 
 /** No more than 6 passengers per car, not counting the driver. */
 export const MAX_PASSENGERS = 6;
@@ -24,23 +24,27 @@ export function mileageCents(year: number) {
   return MILEAGE_CENTS[y];
 }
 
-/** Most a driver can collect for the whole trip: round-trip miles × IRS rate, in whole dollars. */
-export function gasCapDollars(resortId: string, departAt: string | Date) {
-  const resort = RESORT_BY_ID[resortId];
-  if (!resort) return 0;
-  const year = new Date(departAt).getFullYear();
-  return Math.floor((resort.roundTripMiles * mileageCents(year)) / 100);
+/**
+ * Most a driver can collect for the whole trip, in whole dollars, from the one-way
+ * driving miles the server measured for this ride (route-quote): a round trip
+ * drives them twice. Same math as the database: floor(miles × rate / 100).
+ * Works in tenths of a mile and tenths of a cent so there's no float rounding.
+ */
+export function tripGasCap(oneWayMiles: number, departAt: string | Date, tripType: TripType = 'round_trip') {
+  if (!(oneWayMiles > 0)) return 0;
+  const tenthsOfMiles = Math.round(oneWayMiles * 10) * (tripType === 'round_trip' ? 2 : 1);
+  const tenthsOfCents = Math.round(mileageCents(new Date(departAt).getFullYear()) * 10);
+  return Math.floor((tenthsOfMiles * tenthsOfCents) / 10000);
 }
 
-/** Cap for a trip type: a one-way trip drives half the round-trip miles. */
-export function tripGasCap(resortId: string, departAt: string | Date, tripType: 'round_trip' | 'to_mountain' | 'from_mountain' = 'round_trip') {
-  const cap = gasCapDollars(resortId, departAt);
-  return tripType === 'round_trip' ? cap : Math.floor(cap / 2);
+/** Miles the cap is based on: both ways for a round trip. */
+export function tripMiles(oneWayMiles: number, tripType: TripType = 'round_trip') {
+  return Math.round(oneWayMiles * (tripType === 'round_trip' ? 2 : 1) * 10) / 10;
 }
 
 /** Highest per-rider ask so that a full car stays under the cap. */
-export function maxGasPerRider(resortId: string, departAt: string | Date, seats: number, tripType: 'round_trip' | 'to_mountain' | 'from_mountain' = 'round_trip') {
-  return Math.floor(tripGasCap(resortId, departAt, tripType) / Math.max(1, seats));
+export function maxGasPerRider(oneWayMiles: number, departAt: string | Date, seats: number, tripType: TripType = 'round_trip') {
+  return Math.floor(tripGasCap(oneWayMiles, departAt, tripType) / Math.max(1, seats));
 }
 
 export function bookingClosed(departAt: string, now = Date.now()) {

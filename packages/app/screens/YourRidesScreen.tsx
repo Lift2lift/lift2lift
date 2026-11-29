@@ -419,6 +419,9 @@ function RideDay({ event: e, locked }: { event: LegEvent; locked: boolean }) {
           {ms > 0 ? 'Leaves' : 'Left'} {clock(e.at)} · {longDay(isoDay(new Date(e.at)))}
         </Text>
         <Text style={{ color: t.headerInk, fontSize: 15, fontWeight: '700' }}>Meet at {e.meet}</Text>
+        {trip.tripType === 'from_mountain' && trip.dropOff ? (
+          <Text style={{ color: t.headerInk, opacity: 0.85, fontSize: 15 }}>Drops off at {trip.dropOff}</Text>
+        ) : null}
       </Card>
 
       {/* Check-in */}

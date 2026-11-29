@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { formatCode, shareOrCopy } from '../lib/communities';
 import { useTheme } from '../lib/theme';
+import { useMySchool } from '../lib/useMySchool';
 import type { CommunityMember, CommunityPage } from '../lib/types';
 import { useApi, useDevice, useNav } from '../providers';
 import { CommunityBadge } from '../screens/CommunitiesScreen';
@@ -10,7 +11,8 @@ import { Button, Card, Field, Label, Notice } from './ui';
 
 /**
  * A community's invite code (admins), its members, the admin tools and
- * "Leave community". The screen shows messages and reloads the page.
+ * "Leave community". The screen shows messages and reloads the page. A school
+ * community has no code: everyone with a confirmed email at that school is in.
  */
 export function CommunityMembers({
   page,
@@ -34,6 +36,9 @@ export function CommunityMembers({
   const device = useDevice();
 
   const admin = page.myRole === 'admin';
+  const { school } = useMySchool();
+  const schoolWide = !!page.schoolId;
+  const schoolName = school && school.id === page.schoolId ? school.shortName : page.name;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -73,8 +78,19 @@ export function CommunityMembers({
 
   return (
     <>
+      {/* A school community: no code, membership comes from the school email. */}
+      {schoolWide ? (
+        <Card style={{ padding: 14, gap: 2 }}>
+          <Text style={{ color: t.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.8 }}>WHOLE SCHOOL</Text>
+          <Text style={{ color: t.ink, fontSize: 15, fontWeight: '700', lineHeight: 21 }}>
+            {`Everyone with a confirmed ${schoolName} email is in this community.`}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19 }}>There's no invite code. New students join when they confirm their school email.</Text>
+        </Card>
+      ) : null}
+
       {/* The invite code: admins only. */}
-      {admin && page.code ? (
+      {!schoolWide && admin && page.code ? (
         <Card style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
             <Text style={{ color: t.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.8 }}>INVITE CODE · ONLY ADMINS SEE THIS</Text>
@@ -139,7 +155,7 @@ export function CommunityMembers({
               </View>
               {confirm && typeof confirm === 'object' && confirm.remove.id === m.id ? (
                 <View style={{ gap: 8 }}>
-                  <Notice kind="error">Remove {m.name.split(' ')[0]} from {page.name}? They stop seeing its rides, and they'd need the code to come back.</Notice>
+                  <Notice kind="error">Remove {m.name.split(' ')[0]} from {page.name}? They stop seeing its rides{schoolWide ? '.' : ", and they'd need the code to come back."}</Notice>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Button small variant="ghost" title="Keep" onPress={() => setConfirm(null)} />
                     <Button
@@ -212,7 +228,7 @@ export function CommunityMembers({
                 />
               </View>
             </Card>
-          ) : confirm === 'code' ? (
+          ) : confirm === 'code' && !schoolWide ? (
             <View style={{ gap: 8 }}>
               <Notice kind="error">Make a new code? The current code stops working right away. Everyone already in stays in.</Notice>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -234,12 +250,15 @@ export function CommunityMembers({
             </View>
           ) : (
             <View style={{ gap: 8 }}>
+            {schoolWide ? null : (
             <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19 }}>
               {page.listed
                 ? 'Listed in Popular communities: anyone on Lift2Lift can see its name and ask to join. You approve each request.'
                 : 'Hidden from Popular communities: people can only join with your invite code.'}
             </Text>
+            )}
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {schoolWide ? null : (
               <Button
                 small
                 variant="ghost"
@@ -252,6 +271,7 @@ export function CommunityMembers({
                   }, page.listed ? 'Hidden from Popular communities.' : 'Listed in Popular communities.')
                 }
               />
+              )}
               <Button
                 small
                 variant="ghost"
@@ -262,7 +282,7 @@ export function CommunityMembers({
                   setEditing(true);
                 }}
               />
-              <Button small variant="ghost" title="Make a new code" onPress={() => setConfirm('code')} />
+              {schoolWide ? null : <Button small variant="ghost" title="Make a new code" onPress={() => setConfirm('code')} />}
             </View>
             </View>
           )}
@@ -275,6 +295,7 @@ export function CommunityMembers({
           <Notice kind="error">
             {`Leave ${page.name}? You'll stop seeing its rides (except ones you're booked on).`}
             {admin && !otherAdmins && page.memberCount > 1 ? ' The longest-standing member becomes admin.' : ''}
+            {schoolWide ? " You won't be added back automatically." : ''}
           </Notice>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button small variant="ghost" title="Stay" onPress={() => setConfirm(null)} />

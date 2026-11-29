@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
 import { Brand, Button, Card, FormScreen, Heading, Label, Loading, Muted, Notice } from '../components/ui';
-import { SCHOOL_NAME } from '../lib/config';
+import { GENERIC_SCHOOL_LABEL } from '../lib/config';
 import { useTheme } from '../lib/theme';
+import { useMySchool } from '../lib/useMySchool';
 import { insuranceErrorMessage } from '../lib/identity';
 import { canHost, type DriverVerification } from '../lib/types';
 import { useApi, useAuth, useDevice, useNav } from '../providers';
@@ -69,6 +70,7 @@ export function AccountScreen() {
   const { session } = useAuth();
   const [verification, setVerification] = useState<DriverVerification | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const { school } = useMySchool();
 
   useEffect(() => {
     api.getDriverVerification().then(setVerification).catch(() => {});
@@ -82,7 +84,7 @@ export function AccountScreen() {
         <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800' }}>{session?.name || 'Your account'}</Text>
         <Text style={{ color: t.muted, fontSize: 14 }}>{session?.email}</Text>
         <View style={{ alignSelf: 'flex-start', backgroundColor: t.okBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 }}>
-          <Text style={{ color: t.ok, fontSize: 13, fontWeight: '800' }}>✓ {SCHOOL_NAME} student · email confirmed</Text>
+          <Text style={{ color: t.ok, fontSize: 13, fontWeight: '800' }}>✓ {school ? `${school.shortName} student` : GENERIC_SCHOOL_LABEL} · email confirmed</Text>
         </View>
       </Card>
 
