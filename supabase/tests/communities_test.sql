@@ -4,7 +4,7 @@
 -- The migration ships 50 codes; two are already named.
 do $$
 begin
-  assert (select count(*) from public.communities) = 50, 'fifty codes';
+  assert (select count(*) from public.communities where school_id is null) = 70, 'fifty shipped codes plus twenty ski clubs';
   assert (select count(*) from public.communities where name in ('CU Freeride', 'CU Freeski')) = 2, 'two named';
   assert (select count(*) from public.communities where code is not null) = 0, 'no plain-text codes stored';
   assert public.community_code_hash(' abc-def ghj ') = public.community_code_hash('ABCDEFGHJ'), 'codes ignore case, spaces and dashes';

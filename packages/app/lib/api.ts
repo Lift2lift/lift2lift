@@ -2,7 +2,7 @@ import { TERMS_VERSION } from './legal';
 import type { Session as SupabaseSession, SupabaseClient } from '@supabase/supabase-js';
 import { friendlyError } from './errors';
 import { fetchForecast } from './forecast';
-import type { Api, BoardRide, SeatRequest, SeatStatus, ChatMessage, Community, CommunityEvent, CommunityPage, CommunityRole, GoogleCalendarChoice, JoinCommunityResult, PopularCommunity, DriverVerification, FriendPerson, FriendState, Gender, PendingReview, PickedPhoto, ProfileFields, ProfilePage, RatingSummary, Review, SeatLegs, Session, Trip, TripType } from './types';
+import type { Api, BoardRide, PickupSpot, PlacePoint, PlaceSuggestion, RouteQuote, School, SeatRequest, SeatStatus, ChatMessage, Community, CommunityEvent, CommunityPage, CommunityRole, GoogleCalendarChoice, JoinCommunityResult, PopularCommunity, DriverVerification, FriendPerson, FriendState, Gender, PendingReview, PickedPhoto, ProfileFields, ProfilePage, RatingSummary, Review, SeatLegs, Session, Trip, TripType } from './types';
 
 type BoardRow = {
   id: string;
@@ -41,6 +41,8 @@ type BoardRow = {
   event_title?: string | null;
   my_seat_status?: SeatStatus | null;
   my_seat_legs?: SeatLegs | null;
+  one_way_miles?: number | string | null;
+  drop_off?: string | null;
 };
 
 type ProfileRow = {
@@ -63,6 +65,7 @@ type ProfileRow = {
   rides_driven: number;
   rides_taken: number;
   upcoming: { id: string; resort_id: string; depart_at: string; seats_total: number; seats_taken: number }[];
+  school_short_name?: string | null;
 };
 
 const AVATARS_BUCKET = 'avatars';
@@ -86,6 +89,16 @@ const DOCS_BUCKET = 'driver-docs';
 
 const BOARD_COLUMNS =
   'id, driver_id, driver_name, resort_id, depart_at, leave_from, seats_total, gas_per_rider, gear, notes, seats_taken, rider_ids, rider_names, ride_date, gas_cap, driver_verified, driver_avatar_path, driver_gender, rider_avatar_paths, rider_genders, driver_driving_avg, driver_experience_avg, driver_review_count, trip_type, return_at, return_meet, seats_taken_to, seats_taken_from, rider_legs, community_id, community_name, seats_pending, event_id, event_title, my_seat_status, my_seat_legs';
+
+/** Route miles and the drop-off, when the ride_board view has them (added with per-ride miles). */
+const BOARD_COLUMNS_WITH_MILES = `${BOARD_COLUMNS}, one_way_miles, drop_off`;
+
+/** numeric columns can arrive as strings. */
+function miles(v: unknown): number | null {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 function toSession(s: SupabaseSession | null): Session | null {
   if (!s) return null;
@@ -134,6 +147,8 @@ function toRide(r: BoardRow, urls: Record<string, string>): BoardRide {
     eventTitle: r.event_title ?? null,
     myStatus: r.my_seat_status ?? null,
     myLegs: r.my_seat_legs ?? null,
+    dropOff: r.drop_off ?? '',
+    oneWayMiles: miles(r.one_way_miles),
   };
 }
 
@@ -189,6 +204,30 @@ export function createApi(supabase: SupabaseClient): Api {
     }
     throw new Error(message);
   }
+
+  /**
+   * Calls an edge function. Rejects with the function's own `error` message when it sends one
+   * (ours are written to show), otherwise with `fallback`.
+   */
+  async function invokeFn<T>(name: string, body: Record<string, unknown>, fallback: string): Promise<T> {
+    let message = fallback;
+    try {
+      const { data, error } = await supabase.functions.invoke(name, { body });
+      if (!error) return data as T;
+      try {
+        const b = await (error as { context?: Response }).context?.json();
+        if (typeof b?.error === 'string' && b.error) message = b.error;
+      } catch {
+        // keep the fallback message
+      }
+    } catch {
+      // keep the fallback message
+    }
+    throw new Error(message);
+  }
+
+  // ride_board columns: falls back to the older list if the view doesn't have the miles yet.
+  let boardColumns = BOARD_COLUMNS_WITH_MILES;
 
   // People hidden from me (I blocked them, or they blocked me). Cached briefly, cleared on block changes.
   let hiddenCache: { ids: Promise<Set<string>>; until: number } | null = null;
@@ -282,11 +321,16 @@ export function createApi(supabase: SupabaseClient): Api {
     },
 
     async listRides() {
-      const { data } = check(
-        await supabase.from('ride_board').select(BOARD_COLUMNS).order('depart_at', { ascending: true }).limit(500),
-      );
+      const board = (cols: string) => supabase.from('ride_board').select(cols).order('depart_at', { ascending: true }).limit(500);
+      let result = await board(boardColumns);
+      if (result.error && boardColumns !== BOARD_COLUMNS) {
+        const retry = await board(BOARD_COLUMNS);
+        if (!retry.error) boardColumns = BOARD_COLUMNS;
+        result = retry;
+      }
+      const { data } = check(result);
       const hide = await hidden();
-      const rows = ((data ?? []) as BoardRow[]).filter((r) => !hide.has(r.driver_id) && !(r.rider_ids ?? []).some((id) => hide.has(id)));
+      const rows = ((data ?? []) as unknown as BoardRow[]).filter((r) => !hide.has(r.driver_id) && !(r.rider_ids ?? []).some((id) => hide.has(id)));
       const urls = await signAvatars(rows.flatMap((r) => [r.driver_avatar_path, ...(r.rider_avatar_paths ?? [])]));
       return rows.map((r) => toRide(r, urls));
     },
@@ -299,6 +343,8 @@ export function createApi(supabase: SupabaseClient): Api {
           return_at: ride.tripType === 'round_trip' ? ride.returnAt : null,
           return_meet: ride.tripType === 'round_trip' ? ride.returnMeet : '',
           leave_from: ride.leaveFrom,
+          drop_off: ride.tripType === 'from_mountain' ? ride.dropOff : '',
+          ...(ride.routeQuoteId ? { route_quote_id: ride.routeQuoteId } : {}),
           seats_total: ride.seatsTotal,
           gas_per_rider: ride.gasPerRider,
           gear: ride.gear,
@@ -343,6 +389,9 @@ export function createApi(supabase: SupabaseClient): Api {
         returnAt: (r.return_at as string | null) ?? null,
         returnMeet: String(r.return_meet ?? ''),
         leaveFrom: String(r.leave_from ?? ''),
+        dropOff: String(r.drop_off ?? ''),
+        oneWayMiles: miles(r.one_way_miles),
+        routeQuoteId: null,
         seatsTotal: Number(r.seats_total),
         gasPerRider: Number(r.gas_per_rider),
         gear: String(r.gear ?? ''),
@@ -367,6 +416,8 @@ export function createApi(supabase: SupabaseClient): Api {
             return_at: ride.tripType === 'round_trip' ? ride.returnAt : null,
             return_meet: ride.tripType === 'round_trip' ? ride.returnMeet : '',
             leave_from: ride.leaveFrom,
+            drop_off: ride.tripType === 'from_mountain' ? ride.dropOff : '',
+            ...(ride.routeQuoteId ? { route_quote_id: ride.routeQuoteId } : {}),
             seats_total: ride.seatsTotal,
             gas_per_rider: ride.gasPerRider,
             gear: ride.gear,
@@ -383,7 +434,7 @@ export function createApi(supabase: SupabaseClient): Api {
 
     async myCommunities() {
       const { data } = check(await supabase.rpc('my_communities'));
-      type Row = { id: string; name: string; description: string; photo_path: string | null; code: string | null; role: CommunityRole; listed: boolean; member_count: number; upcoming_rides: number; pending_requests: number; next_event: { id: string; title: string; starts_at: string; all_day: boolean } | null };
+      type Row = { id: string; name: string; description: string; photo_path: string | null; code: string | null; school_id?: string | null; role: CommunityRole; listed: boolean; member_count: number; upcoming_rides: number; pending_requests: number; next_event: { id: string; title: string; starts_at: string; all_day: boolean } | null };
       const rows = (data ?? []) as Row[];
       const photo = await communityPhotos(rows.map((c) => c.photo_path));
       return rows.map(
@@ -392,7 +443,8 @@ export function createApi(supabase: SupabaseClient): Api {
           name: c.name,
           description: c.description ?? '',
           photoUrl: photo(c.photo_path),
-          code: c.code,
+          code: c.school_id ? null : c.code ?? null,
+          schoolId: c.school_id ?? null,
           role: c.role,
           listed: c.listed !== false,
           memberCount: Number(c.member_count),
@@ -416,7 +468,7 @@ export function createApi(supabase: SupabaseClient): Api {
       const { data } = check(await supabase.rpc('community_page', { p_community_id: communityId }));
       type M = { id: string; full_name: string; avatar_path: string | null; gender: Gender | null; role: CommunityRole; joined_at: string };
       type Q = { id: string; full_name: string; avatar_path: string | null; gender: Gender | null; requested_at: string };
-      const d = data as { id: string; name: string; description: string; photo_path: string | null; code: string | null; listed: boolean; my_role: CommunityRole; member_count: number; members: M[]; requests: Q[] };
+      const d = data as { id: string; name: string; description: string; photo_path: string | null; code: string | null; school_id?: string | null; listed: boolean; my_role: CommunityRole; member_count: number; members: M[]; requests: Q[] };
       const [urls, photo] = await Promise.all([
         signAvatars([...d.members, ...(d.requests ?? [])].map((m) => m.avatar_path)),
         communityPhotos([d.photo_path]),
@@ -426,7 +478,8 @@ export function createApi(supabase: SupabaseClient): Api {
         name: d.name,
         description: d.description ?? '',
         photoUrl: photo(d.photo_path),
-        code: d.code,
+        code: d.school_id ? null : d.code ?? null,
+        schoolId: d.school_id ?? null,
         listed: d.listed !== false,
         myRole: d.my_role,
         memberCount: Number(d.member_count),
@@ -724,6 +777,7 @@ export function createApi(supabase: SupabaseClient): Api {
           seatsTaken: u.seats_taken,
         })),
         blockedByMe,
+        schoolShortName: p.school_short_name ?? null,
       };
       return page;
     },
@@ -894,6 +948,46 @@ export function createApi(supabase: SupabaseClient): Api {
       return (data as { minutes: Record<string, number> }).minutes;
     },
 
+    async mySchool() {
+      const { data } = check(await supabase.rpc('my_school'));
+      const row = (Array.isArray(data) ? data[0] : data) as { id: string; name: string; short_name: string | null } | null | undefined;
+      if (!row?.id) return null;
+      return { id: row.id, name: row.name, shortName: row.short_name || row.name } satisfies School;
+    },
+    async myPickupSpots() {
+      const { data } = check(await supabase.rpc('my_pickup_spots'));
+      type Row = { id: string; label: string; school_id: string | null };
+      return ((data ?? []) as Row[]).map((r): PickupSpot => ({ id: r.id, label: r.label, schoolId: r.school_id ?? null }));
+    },
+    async placeSuggest(query, sessionToken) {
+      const q = query.trim().slice(0, 120);
+      if (q.length < 2) return [];
+      const data = await invokeFn<{ suggestions?: PlaceSuggestion[] }>(
+        'place-search',
+        { action: 'suggest', q, session_token: sessionToken },
+        "Couldn't search addresses. Try again.",
+      );
+      return (data?.suggestions ?? []).map((x) => ({ id: String(x.id), name: String(x.name ?? ''), address: String(x.address ?? '') }));
+    },
+    async placeRetrieve(id, sessionToken) {
+      const data = await invokeFn<PlacePoint>('place-search', { action: 'retrieve', id, session_token: sessionToken }, "Couldn't find that place. Try another.");
+      if (!data || typeof data.lat !== 'number' || typeof data.lon !== 'number') throw new Error("Couldn't find that place. Try another.");
+      return { label: String(data.label ?? ''), lat: data.lat, lon: data.lon };
+    },
+    async routeQuote(req) {
+      const body: Record<string, unknown> = { resort_id: req.resortId, trip_end: req.tripEnd };
+      if ('pickupSpotId' in req) body.pickup_spot_id = req.pickupSpotId;
+      else Object.assign(body, { lat: req.lat, lon: req.lon, label: req.label.trim().slice(0, 80) });
+      const data = await invokeFn<{ quote_id: string; one_way_miles: number | string; label: string; expires_at: string }>(
+        'route-quote',
+        body,
+        "Couldn't work out the miles for that spot. Try again.",
+      );
+      const m = miles(data?.one_way_miles);
+      if (!data?.quote_id || m == null) throw new Error("Couldn't work out the miles for that spot. Try again.");
+      return { quoteId: data.quote_id, oneWayMiles: m, label: String(data.label ?? ''), expiresAt: data.expires_at } satisfies RouteQuote;
+    },
+
     async myTrips() {
       const { data } = check(await supabase.rpc('my_trips'));
       type P = { id: string; name: string; avatar_path: string | null; gender: Gender | null; legs?: SeatLegs };
@@ -901,7 +995,7 @@ export function createApi(supabase: SupabaseClient): Api {
       type Row = {
         id: string; role: Trip['role']; my_legs: SeatLegs | null; my_status: SeatStatus | null; expires_at: string | null;
         resort_id: string; trip_type: TripType; depart_at: string; return_at: string | null;
-        leave_from: string; return_meet: string; seats_total: number; gas_per_rider: number; contact: string; driver: P; passengers: P[];
+        leave_from: string; return_meet: string; drop_off?: string | null; one_way_miles?: number | string | null; seats_total: number; gas_per_rider: number; contact: string; driver: P; passengers: P[];
         requests?: Q[];
         checkins: { leg: 'to' | 'from'; rider_id: string; rider_confirmed_at: string | null; driver_status: 'picked_up' | 'no_show' | null }[];
       };
@@ -923,6 +1017,8 @@ export function createApi(supabase: SupabaseClient): Api {
           returnAt: r.return_at,
           leaveFrom: r.leave_from,
           returnMeet: r.return_meet,
+          dropOff: r.drop_off ?? '',
+          oneWayMiles: miles(r.one_way_miles),
           seatsTotal: r.seats_total,
           gasPerRider: r.gas_per_rider,
           contact: r.contact,

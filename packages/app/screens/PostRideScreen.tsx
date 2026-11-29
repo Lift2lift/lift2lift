@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
 import { SetupModal } from '../components/SetupModal';
 import { DayPicker } from '../components/Pickers';
+import { PlacePicker, placeKey, type TownPlace } from '../components/PlacePicker';
 import { Button, Chip, ChipRow, Field, FormScreen, Heading, Label, Loading, Notice } from '../components/ui';
-import { GEAR_OPTIONS, PICKUP_SPOTS } from '../lib/config';
+import { GEAR_OPTIONS } from '../lib/config';
 import { addDays, clockFromHHMM, dayLabel, driveText, isoDay, longDay, nextSaturday, toISO } from '../lib/dates';
 import { forecastFor } from '../lib/forecast';
 import { RESORT_BY_ID, RESORTS } from '../lib/resorts';
-import { CARPOOL_DISCLAIMER, earliestDeparture, MAX_PASSENGERS, maxGasPerRider, mileageCents, tripGasCap } from '../lib/rules';
+import { CARPOOL_DISCLAIMER, earliestDeparture, MAX_PASSENGERS, maxGasPerRider, mileageCents, tripGasCap, tripMiles } from '../lib/rules';
 import { mySeatOn, oneWayShare, TRIP_LABEL } from '../lib/trips';
-import type { Community, CommunityEvent, EditableRide, TripType } from '../lib/types';
+import type { Community, CommunityEvent, EditableRide, PickupSpot, RouteQuote, RouteQuoteRequest, TripEnd, TripType } from '../lib/types';
 import { useTheme } from '../lib/theme';
 import { useForecast } from '../lib/useForecast';
 import { canHost, type DriverVerification } from '../lib/types';
@@ -22,7 +23,22 @@ const GAS_STEP = 5;
 const SEAT_OPTIONS = Array.from({ length: MAX_PASSENGERS }, (_, i) => i + 1);
 const NEARBY = 12; // closest mountains shown before "All mountains"
 const DAYS_AHEAD = 60; // how far out a ride can be posted
+/** Re-quote before posting when a quote has less than this left (quotes last 60 minutes). */
+const QUOTE_MARGIN_MS = 2 * 60 * 1000;
 const pad = (n: number) => String(n).padStart(2, '0');
+const tripEndOf = (tt: TripType): TripEnd => (tt === 'from_mountain' ? 'drop_off' : 'pickup');
+const fmtMiles = (m: number) => String(Math.round(m * 10) / 10);
+
+function quoteRequest(resortId: string, tripEnd: TripEnd, place: TownPlace): RouteQuoteRequest | null {
+  if (place.kind === 'spot') return { resortId, tripEnd, pickupSpotId: place.id };
+  if (place.kind === 'address') return { resortId, tripEnd, lat: place.lat, lon: place.lon, label: place.label };
+  return null;
+}
+
+/** Quote errors from the database trigger: the quote ran out or was already used. */
+function isQuoteError(message: string) {
+  return /quote|expired|more than an hour old|pick your (pickup|drop-off) spot again/i.test(message);
+}
 const hhmm = (iso: string) => {
   const d = new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -57,7 +73,21 @@ export function PostRideScreen({
   const [time, setTime] = useState('06:30');
   const [returnTime, setReturnTime] = useState('16:00');
   const [returnMeet, setReturnMeet] = useState('');
-  const [leaveFrom, setLeaveFrom] = useState('');
+  // The town end of the trip: the pickup (up / round trip) or the drop-off (ride down).
+  const [town, setTown] = useState<TownPlace | null>(null);
+  // Rides down: where to meet at the mountain.
+  const [mountainMeet, setMountainMeet] = useState('');
+  const [spots, setSpots] = useState<PickupSpot[] | null>(null);
+  const [spotsError, setSpotsError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .myPickupSpots()
+      .then(setSpots)
+      .catch(() => {
+        setSpots([]);
+        setSpotsError("Couldn't load pickup spots. Search an address instead.");
+      });
+  }, [api]);
   const [seats, setSeats] = useState(3);
   const [gas, setGas] = useState(15);
   const [gear, setGear] = useState(GEAR_OPTIONS[0]);
@@ -122,7 +152,12 @@ export function PostRideScreen({
         setTime(hhmm(r.departAt));
         if (r.returnAt) setReturnTime(hhmm(r.returnAt));
         setReturnMeet(r.returnMeet);
-        setLeaveFrom(r.leaveFrom);
+        if (r.tripType === 'from_mountain') {
+          setMountainMeet(r.leaveFrom);
+          setTown(r.dropOff ? { kind: 'existing', label: r.dropOff } : null);
+        } else {
+          setTown(r.leaveFrom ? { kind: 'existing', label: r.leaveFrom } : null);
+        }
         setSeats(r.seatsTotal);
         setGas(r.gasPerRider);
         setGear(r.gear || GEAR_OPTIONS[0]);
@@ -175,23 +210,62 @@ export function PostRideScreen({
     .filter((tm) => tm === keepTime || new Date(toISO(day, tm)) >= earliest);
   const timeValue = validTimes.includes(time) ? time : validTimes[0];
 
+  // Route miles for the town end, measured on the server (route-quote). Re-quoted whenever the
+  // mountain, the trip end or the spot changes. Editing keeps the ride's miles while none of those change.
+  const tripEnd = tripEndOf(tripType);
+  const keepMiles =
+    !!original && original.oneWayMiles != null && town?.kind === 'existing' && resortId === original.resortId && tripType === original.tripType
+      ? original.oneWayMiles
+      : null;
+  const quoteKey = resortId && town && town.kind !== 'existing' ? `${resortId}|${tripEnd}|${placeKey(town)}` : '';
+  const [quoteState, setQuoteState] = useState<{ key: string; quote: RouteQuote | null; error: string | null } | null>(null);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const townRef = useRef(town);
+  townRef.current = town;
+  useEffect(() => {
+    const place = townRef.current;
+    const req = quoteKey && place ? quoteRequest(resortId, tripEnd, place) : null;
+    if (!req) return;
+    let stale = false;
+    setQuoteState({ key: quoteKey, quote: null, error: null });
+    api.routeQuote(req)
+      .then((quote) => {
+        if (!stale) setQuoteState({ key: quoteKey, quote, error: null });
+      })
+      .catch((e: Error) => {
+        if (!stale) setQuoteState({ key: quoteKey, quote: null, error: e.message });
+      });
+    return () => {
+      stale = true;
+    };
+    // quoteKey covers the mountain, trip end and place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, quoteKey, quoteAttempt]);
+  const current = quoteKey && quoteState?.key === quoteKey ? quoteState : null;
+  const quote = current?.quote ?? null;
+  const quoting = !!quoteKey && (!current || (!current.quote && !current.error));
+  const quoteError = current?.error ?? null;
+  // An edited ride's spot that can't be reused (mountain or trip changed, or an older ride without miles).
+  const needsRepick = town?.kind === 'existing' && keepMiles == null;
+  const miles = keepMiles ?? quote?.oneWayMiles ?? null;
+
   // Colorado gas cap for this trip, and the most each rider can be asked for.
   const sampleDepart = toISO(day, timeValue ?? '06:30');
-  const cap = resortId ? tripGasCap(resortId, sampleDepart, tripType) : 0;
-  const maxPer = resortId ? maxGasPerRider(resortId, sampleDepart, seats, tripType) : 0;
+  const cap = miles != null ? tripGasCap(miles, sampleDepart, tripType) : 0;
+  const maxPer = miles != null ? maxGasPerRider(miles, sampleDepart, seats, tripType) : 0;
   const keepReturn = original?.returnAt ? hhmm(original.returnAt) : null;
   const validReturns = [...new Set([...RETURN_TIMES, ...(keepReturn ? [keepReturn] : [])])].sort().filter((tm) => tm > (timeValue ?? '00:00'));
   const returnValue = validReturns.includes(returnTime) ? returnTime : validReturns[validReturns.length - 1];
-  const gasValue = resortId ? Math.min(gas, maxPer) : gas;
+  const gasValue = miles != null ? Math.min(gas, maxPer) : gas;
   const gasOptions = useMemo(() => {
-    if (!resortId) return [0, 5, 10, 15, 20];
+    if (miles == null) return [];
     const opts: number[] = [];
     // Once riders are booked, gas money can only go down.
     const top = booked && original ? Math.min(maxPer, original.gasPerRider) : maxPer;
     for (let g = 0; g <= top; g += GAS_STEP) opts.push(g);
     if (top % GAS_STEP !== 0) opts.push(top);
     return opts;
-  }, [resortId, maxPer, booked, original]);
+  }, [miles, maxPer, booked, original]);
   const busy = busyDays.has(day);
 
   async function submit() {
@@ -201,18 +275,36 @@ export function PostRideScreen({
     if (!timeValue) return setError('Rides have to leave at least 2 hours from now. Pick a later day.');
     const departAt = toISO(day, timeValue);
     if (timeValue !== keepTime && new Date(departAt) < earliestDeparture()) return setError('Rides have to leave at least 2 hours from now so riders can book ahead.');
-    if (!leaveFrom.trim()) return setError("Add where you're leaving from so riders know where to meet.");
+    if (tripType === 'from_mountain' && !mountainMeet.trim()) return setError('Add where to meet at the mountain so riders can find you.');
+    if (!town) return setError(tripType === 'from_mountain' ? 'Pick where you\'re dropping riders off.' : "Pick where you're leaving from so riders know where to meet.");
+    const spotWord = tripType === 'from_mountain' ? 'drop-off' : 'pickup';
+    if (needsRepick) return setError(`Pick your ${spotWord} spot again so we can work out the miles.`);
+    if (quoting) return setError('Still working out the miles. One moment.');
+    if (miles == null) return setError(quoteError ?? `Pick your ${spotWord} spot again so we can work out the miles.`);
     if (!contact.trim()) return setError('Add a phone number or handle so riders can reach you.');
     if (tripType === 'round_trip' && !returnValue) return setError('Pick a time for the ride back.');
     setSaving(true);
     try {
+      // A quote that's about to run out gets replaced before posting.
+      let q = keepMiles != null ? null : quote;
+      const req = quoteRequest(resortId, tripEnd, town);
+      const requote = async () => {
+        if (!req) throw new Error(`Pick your ${spotWord} spot again so we can work out the miles.`);
+        const fresh = await api.routeQuote(req);
+        setQuoteState({ key: quoteKey, quote: fresh, error: null });
+        return fresh;
+      };
+      if (q && new Date(q.expiresAt).getTime() - Date.now() < QUOTE_MARGIN_MS) q = await requote();
+      const townLabel = (q?.label || town.label).trim().slice(0, 80);
       const ride = {
         resortId,
         tripType,
         departAt,
         returnAt: tripType === 'round_trip' && returnValue ? toISO(day, returnValue) : null,
         returnMeet: tripType === 'round_trip' ? (returnMeet.trim() || `${RESORT_BY_ID[resortId].name} base area`).slice(0, 80) : '',
-        leaveFrom: leaveFrom.trim().slice(0, 80),
+        leaveFrom: tripType === 'from_mountain' ? mountainMeet.trim().slice(0, 80) : townLabel,
+        dropOff: tripType === 'from_mountain' ? townLabel : '',
+        routeQuoteId: q?.quoteId ?? null,
         seatsTotal: seats,
         gasPerRider: gasValue,
         gear,
@@ -227,16 +319,27 @@ export function PostRideScreen({
               ? original.eventId
               : null,
       };
+      // If the server says the quote ran out (or was used), get a new one and try once more.
+      const withQuoteRetry = async (save: () => Promise<void>) => {
+        try {
+          await save();
+        } catch (e) {
+          if (!q || !isQuoteError((e as Error).message)) throw e;
+          q = await requote();
+          ride.routeQuoteId = q.quoteId;
+          await save();
+        }
+      };
       if (editRideId) {
         // Keep the exact original times when the picker didn't change them.
         if (original && timeValue === keepTime) ride.departAt = original.departAt;
         if (original?.returnAt && returnValue === keepReturn && ride.returnAt) ride.returnAt = original.returnAt;
-        await api.updateRide(editRideId, ride);
+        await withQuoteRetry(() => api.updateRide(editRideId, ride));
         await refreshMyRides();
         nav.replace('/rides', { saved: editRideId });
         return;
       }
-      await api.postRide(ride);
+      await withQuoteRetry(() => api.postRide(ride));
       refreshMyRides();
       if (communityId) nav.replace('/community', { id: communityId });
       else nav.replace('/', { resort: resortId, day });
@@ -391,20 +494,46 @@ export function PostRideScreen({
         )}
       </View>
 
-      <View style={{ gap: 8 }}>
+      {tripType === 'from_mountain' ? (
         <Field
-          label={tripType === 'from_mountain' ? 'Meet at the mountain' : 'Leaving from'}
-          value={leaveFrom}
-          onChangeText={setLeaveFrom}
-          placeholder={tripType === 'from_mountain' ? 'e.g. Peak 8 base, by the ticket office' : 'e.g. Kittredge parking lot'}
+          label="Meet at the mountain"
+          value={mountainMeet}
+          onChangeText={setMountainMeet}
+          placeholder="e.g. Peak 8 base, by the ticket office"
           maxLength={80}
         />
-        {tripType !== 'from_mountain' ? (
-          <ChipRow>
-            {PICKUP_SPOTS.map((p) => (
-              <Chip key={p} label={p} selected={leaveFrom === p} onPress={() => setLeaveFrom(p)} />
-            ))}
-          </ChipRow>
+      ) : null}
+
+      <View style={{ gap: 8 }}>
+        <PlacePicker
+          label={tripType === 'from_mountain' ? 'Dropping off at' : 'Leaving from'}
+          value={town}
+          onChange={setTown}
+          spots={spots}
+          spotsError={spotsError}
+        />
+        {needsRepick ? (
+          <Text style={{ color: t.danger, fontSize: 13, lineHeight: 19 }}>
+            {`Pick your ${tripType === 'from_mountain' ? 'drop-off' : 'pickup'} spot again so we can work out the miles${resortId ? ` to ${RESORT_BY_ID[resortId].name}` : ''}.`}
+          </Text>
+        ) : !resortId && town ? (
+          <Text style={{ color: t.muted, fontSize: 13 }}>Pick a mountain to work out the miles.</Text>
+        ) : quoting ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ActivityIndicator color={t.muted} />
+            <Text style={{ color: t.muted, fontSize: 13 }}>Working out the miles…</Text>
+          </View>
+        ) : quoteError ? (
+          <Text style={{ color: t.danger, fontSize: 13, lineHeight: 19 }}>
+            {quoteError}{' '}
+            <Text onPress={() => setQuoteAttempt((n) => n + 1)} accessibilityRole="button" style={{ color: t.link, fontWeight: '700' }}>
+              Try again
+            </Text>
+          </Text>
+        ) : miles != null && resortId ? (
+          <Text style={{ color: t.muted, fontSize: 13 }}>
+            {`${fmtMiles(miles)} mi ${tripType === 'from_mountain' ? 'from' : 'to'} ${RESORT_BY_ID[resortId].name}, one way.`}
+          </Text>
         ) : null}
       </View>
 
@@ -439,15 +568,17 @@ export function PostRideScreen({
       <View style={{ gap: 8 }}>
         <Label>Gas money per rider</Label>
         {booked ? <Text style={{ color: t.muted, fontSize: 13 }}>Riders agreed to ${original!.gasPerRider}, so you can lower it but not raise it.</Text> : null}
-        <ChipRow wrap>
-          {gasOptions.map((g) => (
-            <Chip key={g} label={g === 0 ? 'Free' : `$${g}`} selected={gasValue === g} onPress={() => setGas(g)} />
-          ))}
-        </ChipRow>
+        {gasOptions.length ? (
+          <ChipRow wrap>
+            {gasOptions.map((g) => (
+              <Chip key={g} label={g === 0 ? 'Free' : `$${g}`} selected={gasValue === g} onPress={() => setGas(g)} />
+            ))}
+          </ChipRow>
+        ) : null}
         <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19 }}>
-          {resortId
-            ? `Colorado caps gas money at your real driving cost: ${tripType === 'round_trip' ? RESORT_BY_ID[resortId].roundTripMiles : Math.round(RESORT_BY_ID[resortId].roundTripMiles / 2)} mi ${tripType === 'round_trip' ? 'round trip' : 'one way'} × ${mileageCents(new Date(sampleDepart).getFullYear())}¢ = $${cap} for this trip. With ${seats} seat${seats > 1 ? 's' : ''}, that's up to $${maxPer} per rider.${tripType === 'round_trip' && gasValue > 0 ? ` One-way riders pay $${oneWayShare(gasValue)}.` : ''}`
-            : 'Pick a mountain to see the most you can ask. Colorado caps gas money at your real driving cost.'}
+          {miles != null
+            ? `Colorado caps gas money at your real driving cost: ${tripType === 'round_trip' ? `${fmtMiles(miles)} mi each way, ${fmtMiles(tripMiles(miles, tripType))} mi round trip` : `${fmtMiles(miles)} mi one way`} × ${mileageCents(new Date(sampleDepart).getFullYear())}¢ = $${cap} for this trip. With ${seats} seat${seats > 1 ? 's' : ''}, that's up to $${maxPer} per rider.${tripType === 'round_trip' && gasValue > 0 ? ` One-way riders pay $${oneWayShare(gasValue)}.` : ''}`
+            : `Pick a mountain and ${tripType === 'from_mountain' ? 'a drop-off' : 'a pickup'} spot to see the most you can ask. Colorado caps gas money at your real driving cost.`}
         </Text>
       </View>
 
@@ -476,7 +607,7 @@ export function PostRideScreen({
 
       <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <Button variant="ghost" title={editing ? 'Discard changes' : 'Cancel'} onPress={() => nav.back()} />
-        <Button title={editing ? 'Save changes' : 'Post ride'} onPress={submit} loading={saving} disabled={busy || needsVerification} />
+        <Button title={editing ? 'Save changes' : 'Post ride'} onPress={submit} loading={saving} disabled={busy || needsVerification || quoting || !!quoteError} />
       </View>
 
       {editing ? (

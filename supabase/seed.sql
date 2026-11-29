@@ -12,7 +12,7 @@ declare
   v_club   uuid;
   v_event  uuid;
 begin
-  -- Local-only test domain so the demo accounts pass the CU email rule.
+  -- Local-only test domain so the demo accounts pass the school email rule (they aren't .edu).
   insert into public.allowed_email_domains (domain) values ('lift2lift.test') on conflict do nothing;
 
   for v_user in

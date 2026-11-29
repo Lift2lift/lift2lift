@@ -1,30 +1,24 @@
 /**
- * Lift2Lift is for CU Boulder students: every account uses a @colorado.edu
- * email (subdomains like @cs.colorado.edu count). The database enforces this
- * too (allowed_email_domains table); keep the two lists in sync.
+ * Lift2Lift is for college students: any well-formed .edu email can sign up
+ * (subdomains like @cs.colorado.edu count). The database enforces the same
+ * rule (is_school_email); it also allows a few test domains, which the app
+ * doesn't need to know about. The user's school comes from the server
+ * (my_school), so new schools need no app update.
  */
-export const SCHOOL_NAME = 'CU Boulder';
-export const SCHOOL_EMAIL_DOMAINS = ['colorado.edu'];
+const EDU_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+edu$/;
 
 export function isSchoolEmail(email: string) {
-  const domain = email.trim().toLowerCase().split('@')[1] ?? '';
-  return SCHOOL_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+  const parts = email.trim().toLowerCase().split('@');
+  if (parts.length !== 2 || !parts[0]) return false;
+  return EDU_DOMAIN.test(parts[1]);
 }
 
-export const SCHOOL_EMAIL_ERROR = `Lift2Lift is for ${SCHOOL_NAME} students. Use your @colorado.edu email.`;
+export const SCHOOL_EMAIL_ERROR = 'Lift2Lift is for college students. Use your school email (it ends in .edu).';
+
+/** Shown where a member's school is unknown (an .edu we don't have a row for yet). */
+export const GENERIC_SCHOOL_LABEL = 'College student';
 
 export const MIN_PASSWORD_LENGTH = 8;
-
-/** Pickup spots offered as one-tap choices on the post-a-ride form. */
-export const PICKUP_SPOTS = [
-  'CU Boulder – Kittredge lot',
-  'CU Boulder – Folsom Field',
-  'CU Boulder – Williams Village',
-  'Boulder – The Hill (13th & College)',
-  'Boulder – Table Mesa Park-n-Ride',
-  'Golden – Mines campus',
-  'Denver – Union Station',
-];
 
 export const GEAR_OPTIONS = ['Skis and boards fit', 'Roof box / rack', 'Boards only', 'Small bags only'];
 
