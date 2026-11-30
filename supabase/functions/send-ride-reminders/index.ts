@@ -38,6 +38,10 @@ Deno.serve(async (req) => {
   }
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  // Every minute: delete everyone's route quotes, searched places and edge call logs older than a day.
+  const { error: purgeError } = await admin.rpc('purge_stale_locations');
+  if (purgeError) console.error('purge_stale_locations', purgeError.message);
+
   const { data, error } = await admin.rpc('claim_due_notifications');
   if (error) {
     console.error('claim_due_notifications', error);

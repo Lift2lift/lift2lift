@@ -1,13 +1,13 @@
--- CU email requirement and driver verification. Run after the other tests.
+-- School (.edu) email requirement and driver verification. Run after the other tests.
 \set ON_ERROR_STOP on
 
--- ===== CU Boulder email only =====
+-- ===== .edu email only (schools_and_route_miles_test.sql covers other schools) =====
 do $$ begin
   begin
     insert into auth.users (id, email) values ('66666666-6666-4666-8666-666666666666', 'someone@gmail.com');
     raise exception 'FAIL: gmail sign-up accepted';
   exception when raise_exception then
-    assert sqlerrm like 'Lift2Lift is for CU Boulder students.%', sqlerrm;
+    assert sqlerrm like 'Lift2Lift is for college students.%', sqlerrm;
   end;
   begin
     insert into auth.users (id, email) values ('66666666-6666-4666-8666-666666666666', 'sneaky@colorado.edu.evil.com');
@@ -15,10 +15,12 @@ do $$ begin
   exception when raise_exception then null;
   end;
   begin
-    insert into auth.users (id, email) values ('66666666-6666-4666-8666-666666666666', 'x@notcolorado.edu');
-    raise exception 'FAIL: notcolorado.edu accepted';
+    insert into auth.users (id, email) values ('66666666-6666-4666-8666-666666666666', 'x@colorado.edu.com');
+    raise exception 'FAIL: colorado.edu.com accepted';
   exception when raise_exception then null;
   end;
+  -- notcolorado.edu is a real-looking .edu, so it's a valid school email now (any .edu can sign up).
+  assert public.is_school_email('x@notcolorado.edu'), 'notcolorado.edu is a .edu';
 end $$;
 
 -- These are CU addresses: plain, uppercase, and a department subdomain.

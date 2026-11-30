@@ -125,6 +125,7 @@ grant execute on function public.community_member_list(uuid, text, text, int, in
 ------------------------------------------------------------------------------
 -- 3. The community page, with or without the full members list
 ------------------------------------------------------------------------------
+-- Latest: 20261129000022_schools_and_route_miles.sql (which added school_id).
 drop function public.community_page(uuid);
 
 create function public.community_page(p_community_id uuid, p_with_members boolean default true)
@@ -144,6 +145,7 @@ begin
   select jsonb_build_object(
     'id', c.id, 'name', c.name, 'description', c.description,
     'photo_path', c.photo_path,
+    'school_id', c.school_id,
     'code', case when v_admin then c.code end,
     'listed', c.listed,
     'my_role', (select role from public.community_members where community_id = c.id and user_id = auth.uid()),

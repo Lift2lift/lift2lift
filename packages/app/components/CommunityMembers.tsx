@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { timeAgo } from '../lib/dates';
 import { useCompact } from '../lib/layout';
 import { useTheme } from '../lib/theme';
+import { useMySchool } from '../lib/useMySchool';
 import type { CommunityMember, CommunityPage, CommunityRole } from '../lib/types';
 import { useApi, useNav } from '../providers';
 import { Avatar } from './Avatar';
@@ -36,6 +37,10 @@ export function CommunityMembers({
   const nav = useNav();
   const compact = useCompact();
   const admin = page.myRole === 'admin';
+  // A school community has no code: everyone with a confirmed email at that school is in.
+  const { school } = useMySchool();
+  const schoolWide = !!page.schoolId;
+  const schoolName = school && school.id === page.schoolId ? school.shortName : page.name;
 
   /* ---------------- The list ---------------- */
   const [text, setText] = useState('');
@@ -128,6 +133,17 @@ export function CommunityMembers({
 
   return (
     <>
+      {/* A school community: no code, membership comes from the school email. */}
+      {schoolWide ? (
+        <Card style={{ padding: 14, gap: 2 }}>
+          <Text style={{ color: t.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.8 }}>WHOLE SCHOOL</Text>
+          <Text style={{ color: t.ink, fontSize: 15, fontWeight: '700', lineHeight: 21 }}>
+            {`Everyone with a confirmed ${schoolName} email is in this community.`}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19 }}>There's no invite code. New students join when they confirm their school email.</Text>
+        </Card>
+      ) : null}
+
       {/* Requests to join: admins approve or decline. */}
       {admin && requests.length ? (
         <View style={{ gap: 8 }}>
@@ -319,6 +335,7 @@ export function CommunityMembers({
           <Notice kind="error">
             {`Leave ${page.name}? You'll stop seeing its rides (except ones you're booked on).`}
             {admin && otherAdmins < 1 && page.memberCount > 1 ? ' The longest-standing member becomes admin.' : ''}
+            {schoolWide ? " You won't be added back automatically." : ''}
           </Notice>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button small variant="ghost" title="Stay" onPress={() => setConfirm(null)} />

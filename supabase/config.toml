@@ -96,6 +96,14 @@ verify_jwt = false
 [functions.drive-times]
 verify_jwt = true
 
+# Address search for the post-a-ride form (Mapbox Search Box, MAPBOX_TOKEN).
+[functions.place-search]
+verify_jwt = true
+
+# Driving miles for a ride's gas cap (Mapbox Directions, MAPBOX_TOKEN). Writes route_quotes with the service role.
+[functions.route-quote]
+verify_jwt = true
+
 # Hosted project overrides, applied by `supabase config push`.
 # Without these the hosted Site URL stays at localhost and email links land there.
 [remotes.production]

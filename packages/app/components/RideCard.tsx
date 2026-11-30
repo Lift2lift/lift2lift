@@ -339,6 +339,12 @@ export function RideCard({
           <Text style={{ color: t.muted, fontSize: 14 }}>
             Leaves the mountain {hideResort ? '' : <Text style={{ color: t.ink, fontWeight: '700' }}>{clock(ride.departAt)} </Text>}from{' '}
             <Text style={{ color: t.ink, fontWeight: '700' }}>{ride.leaveFrom}</Text>
+            {ride.dropOff ? (
+              <>
+                {' · drops off at '}
+                <Text style={{ color: t.ink, fontWeight: '700' }}>{ride.dropOff}</Text>
+              </>
+            ) : null}
           </Text>
         ) : hideResort ? (
           <Text style={{ color: t.muted, fontSize: 14 }}>

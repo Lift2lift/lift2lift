@@ -237,7 +237,8 @@ export function CommunitySettings({
       {/* Club calendar */}
       {children}
 
-      {/* Popular communities */}
+      {/* Popular communities. A whole-school community is never listed: its students are in it already. */}
+      {page.schoolId ? null : (
       <View style={{ gap: 8 }}>
         <Label>Who can find it</Label>
         <Card style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -263,6 +264,7 @@ export function CommunitySettings({
           />
         </Card>
       </View>
+      )}
     </>
   );
 }

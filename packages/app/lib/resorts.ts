@@ -1,9 +1,11 @@
 import type { Resort } from './types';
 
 /**
- * Same list as the `resorts` table (supabase/migrations). Used for names, forecast
- * coordinates and the Colorado gas cap. roundTripMiles are conservative estimates
- * from Boulder; keep them in sync with the migration.
+ * Same list as the `resorts` table (supabase/migrations). Used for names and forecast
+ * coordinates. roundTripMiles are conservative estimates from Boulder, for generic
+ * "how far is it" displays only: a ride's gas cap comes from its own route miles
+ * (rides.one_way_miles, measured by the route-quote function). Keep them in sync
+ * with the migration, which still uses them for rides posted by older app builds.
  */
 export const RESORTS: Resort[] = [
   { id: 'eldora', name: 'Eldora', region: 'Front Range', roundTripMiles: 42, driveMinutes: 45, lat: 39.937, lon: -105.583 },

@@ -262,7 +262,7 @@ function GetTheApp() {
         value={SIGN_UP_LINK}
         title="Get Lift2Lift"
         caption="Scan with your phone camera to sign up"
-        footnote="For CU Boulder students, with a @colorado.edu email"
+        footnote="For college students, with a school (.edu) email"
         onSave={Platform.OS === 'web' ? () => void saveQrImage(SIGN_UP_LINK, 'lift2lift-sign-up-qr.png', 'Lift2Lift', 'Carpool to ski. Scan to sign up.') : undefined}
       />
     </View>
