@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
 import { Button, Card, Field, FormScreen, Label, Loading, Muted, Notice } from '../components/ui';
 import { cleanCode, COMMUNITY_CODE_LENGTH, formatCode } from '../lib/communities';
@@ -9,26 +9,34 @@ import type { Community, PopularCommunity } from '../lib/types';
 import { useApi, useNav } from '../providers';
 
 /**
- * The Communities tab: enter the code from a club's invite to join it (or, for
- * a brand-new code, name the community and become its admin), the
- * communities you're in, and Popular communities you can ask to join.
+ * The Communities tab. Your communities come first, as square tiles, then Popular communities you can ask
+ * to join. "+ Join" by the title opens the invite code box (it starts open for someone
+ * with no communities yet, or when an invite link filled the code in). A brand-new code asks for a name and
+ * makes the person its admin.
  */
+const GAP = 10;
 /** "on now" once the event has started; else its day ("Tomorrow", "Sat Dec 5"). All-day events use their Denver date. */
 function nextWhen(e: { startsAt: string; allDay: boolean }) {
   if (+new Date(e.startsAt) <= Date.now()) return 'on now';
   return dayLabel(e.allDay ? denverDay(e.startsAt) : isoDay(new Date(e.startsAt)));
 }
 
-export function CommunitiesScreen() {
+export function CommunitiesScreen({ code: startCode }: { /** Fills in the code box (a brand-new code from an invite link). */ code?: string }) {
   const t = useTheme();
   const api = useApi();
   const nav = useNav();
 
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => cleanCode(startCode ?? ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A code nobody has used yet: name the community first.
   const [setupCode, setSetupCode] = useState<string | null>(null);
+  // The code box is tucked away until asked for, so the communities lead the screen.
+  const [codeOpen, setCodeOpen] = useState(() => cleanCode(startCode ?? '').length > 0);
+  // Two tiles a row, sized from the room there is.
+  const [gridWidth, setGridWidth] = useState(0);
+  const onGrid = (e: LayoutChangeEvent) => setGridWidth(e.nativeEvent.layout.width);
+  const tile = gridWidth ? Math.floor((gridWidth - GAP) / 2) : 0;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
 
@@ -129,13 +137,28 @@ export function CommunitiesScreen() {
     }
   }
 
+  // Nothing joined yet: the code box is the main thing on the screen.
+  const none = !!mine && mine.length === 0;
+  const showCode = codeOpen || none;
+  // Communities you're in are under "Your communities" already.
+  const others = popular ? popular.filter((c) => c.myStatus !== 'member') : null;
+  const noteFor = note && others?.some((c) => c.id === note.id) ? note : null;
+
   return (
     <FormScreen header={<AppHeader />}>
       <View style={{ gap: 6 }}>
-        <Text style={{ color: t.ink, fontSize: 26, fontWeight: '900', textTransform: 'uppercase' }}>Communities</Text>
-        <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>
-          Your club's own rides, just for members. Got an invite? Enter its code. Or ask to join a popular community below.
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={{ color: t.ink, fontSize: 26, fontWeight: '900', textTransform: 'uppercase', flexShrink: 1 }} accessibilityRole="header">
+            Communities
+          </Text>
+          {/* Opens the code box. Hidden while it's already open. */}
+          {showCode || setupCode ? null : <Button small title="+ Join" onPress={() => setCodeOpen(true)} />}
+        </View>
+        {none ? (
+          <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>
+            Your club's own events and rides, just for members. Got an invite? Enter its code. Or ask to join a popular community below.
+          </Text>
+        ) : null}
       </View>
 
       {setupCode ? (
@@ -170,12 +193,30 @@ export function CommunitiesScreen() {
             <Button title="Create community" loading={busy} onPress={create} />
           </View>
         </Card>
-      ) : (
-        /* ---------------- Enter a code ---------------- */
-        <Card highlight style={{ padding: 16, gap: 12 }}>
-          <Text style={{ color: t.ink, fontSize: 20, fontWeight: '900' }} accessibilityRole="header">
-            Enter community code
-          </Text>
+      ) : null}
+
+      {/* ---------------- Enter a code: opened by + Join, right under the title ---------------- */}
+      {setupCode ? null : showCode ? (
+        <Card highlight={none} style={{ padding: 16, gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Text style={{ color: t.ink, fontSize: 18, fontWeight: '900', flex: 1 }} accessibilityRole="header">
+              Enter community code
+            </Text>
+            {none ? null : (
+              <Pressable
+                onPress={() => {
+                  setCodeOpen(false);
+                  setError(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Close the code box"
+                hitSlop={10}
+                style={{ padding: 4 }}
+              >
+                <Text style={{ color: t.muted, fontSize: 26, lineHeight: 26 }}>×</Text>
+              </Pressable>
+            )}
+          </View>
           <TextInput
             value={formatCode(code)}
             onChangeText={(v) => {
@@ -189,6 +230,7 @@ export function CommunitiesScreen() {
             autoCorrect={false}
             autoComplete="off"
             spellCheck={false}
+            autoFocus={codeOpen && !none && !complete}
             maxLength={COMMUNITY_CODE_LENGTH + 2}
             returnKeyType="go"
             accessibilityLabel="Enter community code"
@@ -199,11 +241,11 @@ export function CommunitiesScreen() {
                 borderColor: error ? t.danger : complete ? t.ink : t.line,
                 borderRadius: 12,
                 paddingHorizontal: 14,
-                paddingVertical: 14,
+                paddingVertical: 12,
                 color: t.ink,
-                fontSize: 28,
+                fontSize: 24,
                 fontWeight: '800',
-                letterSpacing: 4,
+                letterSpacing: 3,
                 textAlign: 'center',
                 fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
               },
@@ -211,110 +253,103 @@ export function CommunitiesScreen() {
             ]}
           />
           <Text style={{ color: t.muted, fontSize: 13, textAlign: 'center' }}>
-            {clean.length}/{COMMUNITY_CODE_LENGTH} characters · letters and numbers
+            {clean.length}/{COMMUNITY_CODE_LENGTH} characters · it's on your club's invite, or scan its QR code with your camera
           </Text>
           {error ? <Notice kind="error">{error}</Notice> : null}
           <Button title="Join community" loading={busy} disabled={!complete} onPress={join} />
         </Card>
-      )}
+      ) : null}
 
+      {/* ---------------- Your communities: square tiles ---------------- */}
       {loadError ? (
         <Notice kind="error">{loadError}</Notice>
       ) : !mine ? (
         <Loading label="Loading your communities…" />
       ) : mine.length === 0 ? null : (
-      <View style={{ gap: 8 }}>
-        <Label>Your communities</Label>
-        {(
-          mine.map((c) => (
-            <Pressable
-              key={c.id}
-              onPress={() => nav.push('/community', { id: c.id })}
-              accessibilityRole="button"
-              accessibilityLabel={`${c.name}, ${c.memberCount} ${c.memberCount === 1 ? 'member' : 'members'}, ${c.upcomingRides} upcoming ${c.upcomingRides === 1 ? 'ride' : 'rides'}`}
-              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-            >
-              <Card style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <CommunityBadge name={c.name} photoUrl={c.photoUrl} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text numberOfLines={1} style={{ color: t.ink, fontSize: 17, fontWeight: '800' }}>
-                    {c.name}
-                    {c.role === 'admin' ? <Text style={{ color: t.muted, fontSize: 13, fontWeight: '700' }}>{'  · Admin'}</Text> : null}
-                  </Text>
-                  <Text style={{ color: t.muted, fontSize: 13 }}>
-                    {c.memberCount} {c.memberCount === 1 ? 'member' : 'members'} · {c.upcomingRides} upcoming {c.upcomingRides === 1 ? 'ride' : 'rides'}
-                  </Text>
-                  {c.nextEvent ? (
-                    <Text numberOfLines={1} style={{ color: t.ink, fontSize: 13, fontWeight: '700' }}>
-                      Next: {c.nextEvent.title} · {nextWhen(c.nextEvent)}
-                    </Text>
-                  ) : null}
-                </View>
-                {c.pendingRequests > 0 ? (
-                  <View style={{ backgroundColor: t.accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-                    <Text style={{ color: t.accentInk, fontSize: 12, fontWeight: '800' }}>
-                      {c.pendingRequests} {c.pendingRequests === 1 ? 'request' : 'requests'}
-                    </Text>
-                  </View>
-                ) : null}
-                <Text style={{ color: t.muted, fontSize: 20 }}>›</Text>
-              </Card>
-            </Pressable>
-          ))
-        )}
-      </View>
+        <View style={{ gap: 8 }}>
+          <Label>Your communities</Label>
+          <View onLayout={onGrid} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+            {tile
+              ? mine.map((c) => (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => nav.push('/community', { id: c.id, ...(c.pendingRequests > 0 ? { view: 'members' } : {}) })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${c.name}${c.role === 'admin' ? ', admin' : ''}, ${c.memberCount} ${c.memberCount === 1 ? 'member' : 'members'}, ${c.upcomingRides} upcoming ${c.upcomingRides === 1 ? 'ride' : 'rides'}${c.pendingRequests > 0 ? `, ${c.pendingRequests} asking to join` : ''}`}
+                    style={({ pressed }) => ({ width: tile, minHeight: tile, opacity: pressed ? 0.85 : 1 })}
+                  >
+                    <Card style={{ flex: 1, padding: 14, gap: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                        <CommunityBadge name={c.name} photoUrl={c.photoUrl} size={52} />
+                        {c.pendingRequests > 0 ? (
+                          <View style={{ backgroundColor: t.accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+                            <Text style={{ color: t.accentInk, fontSize: 12, fontWeight: '800' }}>
+                              {c.pendingRequests} {c.pendingRequests === 1 ? 'request' : 'requests'}
+                            </Text>
+                          </View>
+                        ) : c.role === 'admin' ? (
+                          <Text style={{ color: t.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.6 }}>ADMIN</Text>
+                        ) : null}
+                      </View>
+                      <Text numberOfLines={2} style={{ color: t.ink, fontSize: 17, lineHeight: 21, fontWeight: '800' }}>
+                        {c.name}
+                      </Text>
+                      <View style={{ marginTop: 'auto', gap: 2 }}>
+                        <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13 }}>
+                          {c.memberCount} {c.memberCount === 1 ? 'member' : 'members'} · {c.upcomingRides} {c.upcomingRides === 1 ? 'ride' : 'rides'}
+                        </Text>
+                        {c.nextEvent ? (
+                          <Text numberOfLines={1} style={{ color: t.ink, fontSize: 13, fontWeight: '700' }}>
+                            {c.nextEvent.title} · {nextWhen(c.nextEvent)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </Card>
+                  </Pressable>
+                ))
+              : null}
+          </View>
+        </View>
       )}
 
-      {/* Popular communities: ask to join, like a group request. */}
+      {/* ---------------- Popular communities: ask to join, like a group request ---------------- */}
       <View style={{ gap: 8 }}>
         <Label>Popular communities</Label>
-        {!popular ? (
+        {!others ? (
           <Loading label="Loading popular communities…" />
-        ) : popular.length === 0 ? (
-          <Muted>No communities to show yet. Clubs appear here once they're set up.</Muted>
+        ) : others.length === 0 ? (
+          <Muted>{popular?.length ? "You're in every community listed here." : "No communities to show yet. Clubs appear here once they're set up."}</Muted>
         ) : (
-          popular.map((c) => (
-            <Card key={c.id} style={{ padding: 14, gap: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Pressable
-                  disabled={c.myStatus !== 'member'}
-                  onPress={() => nav.push('/community', { id: c.id })}
-                  accessibilityRole={c.myStatus === 'member' ? 'button' : undefined}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}
-                >
-                  <CommunityBadge name={c.name} photoUrl={c.photoUrl} />
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text numberOfLines={1} style={{ color: t.ink, fontSize: 17, fontWeight: '800' }}>
-                      {c.name}
-                    </Text>
-                    <Text style={{ color: t.muted, fontSize: 13 }}>
-                      {c.memberCount} {c.memberCount === 1 ? 'member' : 'members'} · {c.upcomingRides} upcoming {c.upcomingRides === 1 ? 'ride' : 'rides'}
-                    </Text>
-                  </View>
-                </Pressable>
-                {c.myStatus === 'member' ? (
-                  <Button small variant="ghost" title="Joined ✓" onPress={() => nav.push('/community', { id: c.id })} />
-                ) : c.myStatus === 'requested' ? (
-                  <Button small variant="ghost" title="Requested" onPress={() => setCancelFor(cancelFor === c.id ? null : c.id)} />
-                ) : (
-                  <Button small title="Request" loading={asking === c.id} onPress={() => request(c)} />
-                )}
-              </View>
-              {c.description ? (
-                <Text numberOfLines={2} style={{ color: t.ink, fontSize: 14, lineHeight: 20 }}>
-                  {c.description}
-                </Text>
-              ) : null}
-              {cancelFor === c.id && c.myStatus === 'requested' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Text style={{ color: t.muted, fontSize: 13, flex: 1, minWidth: 140 }}>Waiting for an admin to approve.</Text>
-                  <Button small variant="ghost" title="Keep" onPress={() => setCancelFor(null)} />
-                  <Button small variant="danger" title="Cancel request" loading={asking === c.id} onPress={() => cancelRequest(c)} />
-                </View>
-              ) : null}
-              {note?.id === c.id ? <Notice kind={note.kind}>{note.text}</Notice> : null}
-            </Card>
-          ))
+          <>
+            <View onLayout={mine?.length ? undefined : onGrid} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+              {tile
+                ? others.map((c) => (
+                    <Card key={c.id} style={{ width: tile, minHeight: tile, padding: 14, gap: 8 }}>
+                      <CommunityBadge name={c.name} photoUrl={c.photoUrl} size={52} />
+                      <Text numberOfLines={2} style={{ color: t.ink, fontSize: 17, lineHeight: 21, fontWeight: '800' }}>
+                        {c.name}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13 }}>
+                        {c.memberCount} {c.memberCount === 1 ? 'member' : 'members'} · {c.upcomingRides} {c.upcomingRides === 1 ? 'ride' : 'rides'}
+                      </Text>
+                      <View style={{ marginTop: 'auto', gap: 6 }}>
+                        {c.myStatus === 'requested' && cancelFor === c.id ? (
+                          <>
+                            <Button small variant="danger" title="Cancel request" loading={asking === c.id} onPress={() => cancelRequest(c)} />
+                            <Button small variant="ghost" title="Keep" onPress={() => setCancelFor(null)} />
+                          </>
+                        ) : c.myStatus === 'requested' ? (
+                          <Button small variant="ghost" title="Requested" onPress={() => setCancelFor(c.id)} />
+                        ) : (
+                          <Button small title="Request" loading={asking === c.id} onPress={() => request(c)} />
+                        )}
+                      </View>
+                    </Card>
+                  ))
+                : null}
+            </View>
+            {noteFor ? <Notice kind={noteFor.kind}>{noteFor.text}</Notice> : null}
+          </>
         )}
       </View>
     </FormScreen>

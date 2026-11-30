@@ -1,11 +1,12 @@
 'use client';
 
-import { AppProviders, AUTH_ROUTES, CarpoolNoticeGate, Loading, PUBLIC_ROUTES, useAuth, withQuery, type Nav, type Route } from '@lift2lift/app';
+import { AppProviders, AUTH_ROUTES, CarpoolNoticeGate, Loading, PendingInviteGate, PUBLIC_ROUTES, useAuth, withQuery, type Nav, type Route } from '@lift2lift/app';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getApi } from '../lib/api';
+import { CropHost } from '../lib/cropper';
 import { webDevice } from '../lib/device';
 
 /** Sends signed-out people to sign-in, and signed-in people away from it. */
@@ -68,7 +69,9 @@ export function Providers({ children }: { children: ReactNode }) {
         <View style={{ flex: 1, minHeight: '100%' as unknown as number }}>
           <AuthGate>{children}</AuthGate>
         </View>
+        <PendingInviteGate />
         <CarpoolNoticeGate />
+        <CropHost />
       </AppProviders>
     </SafeAreaProvider>
   );

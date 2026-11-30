@@ -4,6 +4,7 @@ import { Avatar } from './Avatar';
 import { Card, Label } from './ui';
 import { mix, useTheme } from '../lib/theme';
 import { DOW, clock, longDay } from '../lib/dates';
+import { useCompact } from '../lib/layout';
 import { eventDays, isMultiDay } from '../lib/events';
 import { RESORT_BY_ID } from '../lib/resorts';
 import type { BoardRide, CommunityEvent } from '../lib/types';
@@ -53,6 +54,7 @@ export function EventHero({
   renderRide: (ride: BoardRide) => ReactNode; // the screen supplies a RideCard
 }) {
   const t = useTheme();
+  const compact = useCompact();
   const [showRides, setShowRides] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   // Another event picked: start over so a half-done cancel or an open rides list does not carry across.
@@ -93,7 +95,8 @@ export function EventHero({
         {detail ? <Text style={{ color: soft, fontSize: 15, lineHeight: 21 }}>{detail}</Text> : null}
         {event.source === 'ics' ? <Text style={{ color: soft, fontSize: 13 }}>From club calendar</Text> : null}
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, marginTop: 2 }}>
+        {/* The photos overlap by 8, so the row only steps in when there are photos to overlap. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: event.goingPeople.length ? 8 : 0, marginTop: 2 }}>
           {event.goingPeople.length ? (
             <View style={{ flexDirection: 'row' }}>
               {event.goingPeople.slice(0, 4).map((p, i) => (
@@ -140,11 +143,20 @@ export function EventHero({
           <Pressable onPress={onOfferRide} accessibilityRole="button" style={({ pressed }) => ({ ...btn, borderColor: edge, opacity: pressed ? 0.85 : 1 })}>
             <Text style={{ color: t.headerInk, fontSize: 15, fontWeight: '800' }}>Offer a ride</Text>
           </Pressable>
-          {/* Admin only, same row, pushed to the far side. */}
+          {/*
+            Admin only. On a wide screen it shares the row, pushed to the far side. On a phone it takes its own
+            row under a hairline, lined up with the buttons above, so it never sits right-aligned by itself.
+          */}
           {canEdit ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+            <View
+              style={[
+                { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+                compact ? { width: '100%', borderTopWidth: 1, borderTopColor: edge, paddingTop: 12, marginTop: 4 } : { marginLeft: 'auto' },
+              ]}
+            >
               {confirmCancel ? (
                 <>
+                  <Text style={{ color: t.headerInk, fontSize: 14, fontWeight: '700', marginRight: 4, flexGrow: compact ? 1 : 0 }}>Cancel this event?</Text>
                   <Pressable onPress={() => setConfirmCancel(false)} accessibilityRole="button" style={({ pressed }) => ({ ...small, borderColor: edge, opacity: pressed ? 0.85 : 1 })}>
                     <Text style={{ color: t.headerInk, fontSize: 14, fontWeight: '800' }}>Keep it</Text>
                   </Pressable>

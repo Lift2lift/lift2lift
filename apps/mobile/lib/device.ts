@@ -94,15 +94,24 @@ export const nativeDevice: DeviceServices = {
     return null;
   },
 
-  /** Camera or photo library, compressed to JPEG, read as bytes for Supabase Storage. */
-  async pickPhoto() {
+  /**
+   * Camera or photo library, compressed to JPEG, read as bytes for Supabase Storage.
+   * `square` opens iOS's own move-and-scale step after the photo is picked or taken.
+   */
+  async pickPhoto(opts) {
     const source = await chooseSource();
     if (!source) return null;
     if (source === 'camera') {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) throw new Error('Allow camera access for Lift2Lift in Settings to take a photo.');
     }
-    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, base64: true, exif: false };
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images'],
+      quality: 0.6,
+      base64: true,
+      exif: false,
+      ...(opts?.square ? { allowsEditing: true, aspect: [1, 1] as [number, number] } : null),
+    };
     const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     const asset = result.canceled ? null : result.assets?.[0];
     if (!asset?.base64) return null;

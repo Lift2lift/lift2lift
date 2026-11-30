@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
-import { Avatar } from '../components/Avatar';
 import { ClubCalendarCard } from '../components/ClubCalendarCard';
 import { CommunityMembers } from '../components/CommunityMembers';
+import { CommunityRides } from '../components/CommunityRides';
+import { CommunitySettings } from '../components/CommunitySettings';
 import { EventCalendar } from '../components/EventCalendar';
 import { EventForm } from '../components/EventForm';
 import { EventHero } from '../components/EventHero';
 import { MountainRides } from '../components/MountainRides';
 import { RideCard } from '../components/RideCard';
 import { SetupModal } from '../components/SetupModal';
-import { Button, Card, FormScreen, Label, Loading, Notice } from '../components/ui';
-import { addDays, clock, denverDay, isoDay, longDay, MON, parseDay, timeAgo } from '../lib/dates';
+import { Button, Card, FormScreen, Label, Loading, Notice, Tabs } from '../components/ui';
+import { addDays, clock, denverDay, isoDay, longDay, MON, parseDay } from '../lib/dates';
 import { dayMarks, eventDays, eventIsOver, eventsOn, initialDay, kicker, memberRidesByMountain, nextEvent, ridesForEvent } from '../lib/events';
 import { useCompact } from '../lib/layout';
 import { useTheme } from '../lib/theme';
@@ -39,10 +40,16 @@ function monthDay(day: string) {
   return `${MON[d.getMonth()]} ${d.getDate()}`;
 }
 
+type Tab = 'events' | 'rides' | 'members' | 'settings';
+const TAB_IDS: Tab[] = ['events', 'rides', 'members', 'settings'];
+const asTab = (view: string | undefined): Tab => (TAB_IDS.includes(view as Tab) ? (view as Tab) : 'events');
+
 /**
- * One community. The events view is a calendar of club events with a day panel: the selected day's event
- * (with the rides to it) and the other members-only rides that day, by mountain. Admins add, edit and cancel
- * events and handle requests to join. `view === 'members'` shows the members list, invite code and admin tools.
+ * One community, in tabs. Events is a calendar of club events with a day panel: the selected day's event
+ * (with the rides to it) and the other members-only rides that day, by mountain. Rides lists every upcoming
+ * members-only ride. Members has the search and, for admins, requests to join and each member's menu.
+ * Settings (admins only) has the photo, name, description, invite QR code and club calendar.
+ * `view` picks the tab the page opens on.
  */
 export function CommunityScreen({ communityId, welcome, view }: { communityId?: string; welcome?: string; view?: string }) {
   const t = useTheme();
@@ -58,11 +65,21 @@ export function CommunityScreen({ communityId, welcome, view }: { communityId?: 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; kind: 'success' | 'error' } | null>(
     welcome === 'admin'
-      ? { text: "You're the admin. Open Members to send the invite code to your club.", kind: 'success' }
+      ? { text: "You're the admin. Open Settings to add a photo and send the invite to your club.", kind: 'success' }
       : welcome
         ? { text: "You're in. Club events and members-only rides show up here.", kind: 'success' }
         : null,
   );
+
+  // The tab lives here so switching is instant. On the web it's also in the address, so a refresh (or coming
+  // back from Google's calendar sign-in) lands on the same tab.
+  const [tab, setTab] = useState<Tab>(() => asTab(view));
+  useEffect(() => setTab(asTab(view)), [view]);
+  function openTab(next: Tab) {
+    setTab(next);
+    setMessage(null);
+    if (Platform.OS === 'web' && communityId) nav.replace('/community', next === 'events' ? { id: communityId } : { id: communityId, view: next });
+  }
 
   const load = useCallback(async () => {
     if (!communityId) return setError('No community picked.');
@@ -154,7 +171,7 @@ export function CommunityScreen({ communityId, welcome, view }: { communityId?: 
 
   // Requests to join
   const admin = page?.myRole === 'admin';
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
 
   async function run(fn: () => Promise<void>, done?: string) {
     setBusy(true);
@@ -239,7 +256,9 @@ export function CommunityScreen({ communityId, welcome, view }: { communityId?: 
       </FormScreen>
     );
   }
-  if (!page || !rides || (view !== 'members' && day === null)) {
+  // Members who open a Settings link land on Members.
+  const shown: Tab = tab === 'settings' && page && page.myRole !== 'admin' ? 'members' : tab;
+  if (!page || !rides || (shown === 'events' && day === null)) {
     return (
       <FormScreen header={<AppHeader />} wide>
         <BackLink />
@@ -249,19 +268,13 @@ export function CommunityScreen({ communityId, welcome, view }: { communityId?: 
   }
 
   const notice = message ? <Notice kind={message.kind}>{message.text}</Notice> : null;
-
-  if (view === 'members') {
-    return (
-      <FormScreen header={<AppHeader />} wide>
-        {/* Members and events replace each other, so the two views never stack in history. */}
-        <BackLink label={`‹ ${page.name}`} onPress={() => nav.replace('/community', { id: page.id })} />
-        {notice}
-        <CommunityMembers page={page} me={me} onChanged={load} onMessage={(text, kind) => setMessage(text === null ? null : { text, kind: kind ?? 'success' })}>
-          {page.myRole === 'admin' ? <ClubCalendarCard communityId={page.id} onSynced={() => void Promise.all([loadEvents(), load()])} /> : null}
-        </CommunityMembers>
-      </FormScreen>
-    );
-  }
+  const onMessage = (text: string | null, kind?: 'success' | 'error') => setMessage(text === null ? null : { text, kind: kind ?? 'success' });
+  const tabs: { id: Tab; label: string; badge?: number }[] = [
+    { id: 'events', label: 'Events' },
+    { id: 'rides', label: 'Rides' },
+    { id: 'members', label: 'Members', badge: admin ? page.requests.length : 0 },
+    ...(admin ? [{ id: 'settings' as const, label: 'Settings' }] : []),
+  ];
 
   return (
     <FormScreen header={<AppHeader />} wide>
@@ -271,178 +284,142 @@ export function CommunityScreen({ communityId, welcome, view }: { communityId?: 
       ) : null}
       <BackLink />
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-        <CommunityBadge name={page.name} photoUrl={page.photoUrl} size={56} />
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
-          <Text style={{ color: t.ink, fontSize: 28, fontWeight: '900', textTransform: 'uppercase' }} accessibilityRole="header">
-            {page.name}
-          </Text>
-          <Text style={{ color: t.muted, fontSize: 14 }}>
-            {page.memberCount} {page.memberCount === 1 ? 'member' : 'members'} · {admin ? "You're an admin" : 'Member'}
-          </Text>
+      <View style={{ gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <CommunityBadge name={page.name} photoUrl={page.photoUrl} size={56} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={{ color: t.ink, fontSize: compact ? 24 : 28, fontWeight: '900', textTransform: 'uppercase' }} accessibilityRole="header">
+              {page.name}
+            </Text>
+            <Text style={{ color: t.muted, fontSize: 14 }}>
+              {page.memberCount} {page.memberCount === 1 ? 'member' : 'members'} · {admin ? "You're an admin" : 'Member'}
+            </Text>
+          </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button small variant="ghost" title={admin ? 'Members & settings' : 'Members'} onPress={() => nav.replace('/community', { id: page.id, view: 'members' })} />
-          {admin ? <Button small variant="ghost" title="+ Add event" onPress={() => setFormFor('new')} /> : null}
-        </View>
+        {page.description ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 22 }}>{page.description}</Text> : null}
       </View>
-      {page.description ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 22 }}>{page.description}</Text> : null}
+
+      <Tabs tabs={tabs} value={shown} onChange={openTab} />
 
       {notice}
-      {eventsError ? <Notice kind="error">{eventsError}</Notice> : null}
 
-      {/* Requests to join: admins approve or decline. */}
-      {admin && page.requests.length ? (
-        <View style={{ gap: 8 }}>
-          <Label>{`Requests to join · ${page.requests.length}`}</Label>
-          <Card highlight style={{ padding: 0 }}>
-            {page.requests.map((q, i) => (
-              <View
-                key={q.id}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap', paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: t.line }}
-              >
-                <Pressable
-                  onPress={() => nav.push('/u', { id: q.id })}
-                  accessibilityRole="link"
-                  accessibilityLabel={`${q.name || 'Someone'} asked to join. Open profile`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 150, opacity: pressed ? 0.7 : 1 })}
-                >
-                  <Avatar uri={q.avatarUrl} name={q.name} gender={q.gender} size={40} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ color: t.ink, fontSize: 15, fontWeight: '700' }}>
-                      {q.name || 'Lift2Lift member'}
-                    </Text>
-                    <Text style={{ color: t.muted, fontSize: 12 }}>Asked {timeAgo(q.requestedAt)} · tap to see their profile</Text>
-                  </View>
-                </Pressable>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <Button
-                    small
-                    variant="ghost"
-                    title="Decline"
-                    onPress={() =>
-                      run(async () => {
-                        await api.respondJoinRequest(page.id, q.id, false);
-                        await load();
-                      }, `Declined ${q.name.split(' ')[0]}'s request.`)
-                    }
-                  />
-                  <Button
-                    small
-                    title="Approve"
-                    loading={busy}
-                    onPress={() =>
-                      run(async () => {
-                        await api.respondJoinRequest(page.id, q.id, true);
-                        await load();
-                      }, `${q.name.split(' ')[0]} is in.`)
-                    }
-                  />
+      {shown === 'members' ? (
+        <CommunityMembers page={page} me={me} onChanged={load} onMessage={onMessage} />
+      ) : shown === 'settings' ? (
+        <CommunitySettings page={page} onChanged={load} onMessage={onMessage}>
+          <ClubCalendarCard communityId={page.id} onSynced={() => void Promise.all([loadEvents(), load()])} />
+        </CommunitySettings>
+      ) : shown === 'rides' ? (
+        <CommunityRides rides={communityRides} communityName={page.name} me={me} renderRide={renderRide} onPost={() => nav.push('/post', { community: page.id })} />
+      ) : (
+        <>
+          {eventsError ? <Notice kind="error">{eventsError}</Notice> : null}
+          {admin ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Button small variant="ghost" title="+ Add event" onPress={() => setFormFor('new')} />
+            </View>
+          ) : null}
+
+          {/* Day panel, then the calendar: side by side when wide, stacked on phones. */}
+          <View style={compact ? { gap: 20 } : { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 20 }}>
+            <View style={[{ gap: 14, minWidth: 0 }, !compact && { flexGrow: 1, flexShrink: 1, flexBasis: 420 }]}>
+              {event ? (
+                <EventHero
+                  event={event}
+                  kicker={kicker(event, upNext, today)}
+                  rides={eventRides}
+                  busy={rsvpBusy}
+                  over={eventIsOver(event, new Date(now))}
+                  canEdit={admin && event.source === 'manual'}
+                  onToggleIn={() => toggleIn(event)}
+                  onOfferRide={() => postRide(event)}
+                  onEdit={() => setFormFor(event)}
+                  onCancel={() =>
+                    run(async () => {
+                      await api.cancelCommunityEvent(event.id);
+                      await Promise.all([loadEvents(), load()]);
+                    }, 'Event cancelled. Rides to it stay up as member rides.')
+                  }
+                  renderRide={renderRide}
+                />
+              ) : (
+                <Label>{weekdayLong(selectedDay)}</Label>
+              )}
+
+              {/* The day's other events: tapping one shows it above. */}
+              {otherEvents.length ? (
+                <View style={{ gap: 8 }}>
+                  <Label>{`Also on ${monthDay(selectedDay)}`}</Label>
+                  <Card style={{ padding: 0 }}>
+                    {otherEvents.map((e, i) => {
+                      const when = e.allDay ? 'All day' : clock(e.startsAt);
+                      const going = `${e.going} going`;
+                      return (
+                        <Pressable
+                          key={e.id}
+                          onPress={() => setChosenId(e.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${e.title}, ${when}, ${going}. Show this event`}
+                          style={({ pressed }) => ({
+                            minHeight: 44,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 12,
+                            paddingHorizontal: 14,
+                            paddingVertical: 10,
+                            borderTopWidth: i === 0 ? 0 : 1,
+                            borderTopColor: t.line,
+                            backgroundColor: pressed ? t.chip : 'transparent',
+                          })}
+                        >
+                          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.ink, fontSize: 15, fontWeight: '800' }}>
+                            {e.title}
+                          </Text>
+                          <Text style={{ color: t.muted, fontSize: 13 }}>{`${when} · ${going}`}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </Card>
                 </View>
-              </View>
-            ))}
-          </Card>
-        </View>
-      ) : null}
+              ) : null}
 
-      {/* Day panel, then the calendar: side by side when wide, stacked on phones. */}
-      <View style={compact ? { gap: 20 } : { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 20 }}>
-        <View style={[{ gap: 14, minWidth: 0 }, !compact && { flexGrow: 1, flexShrink: 1, flexBasis: 420 }]}>
-          {event ? (
-            <EventHero
-              event={event}
-              kicker={kicker(event, upNext, today)}
-              rides={eventRides}
-              busy={rsvpBusy}
-              over={eventIsOver(event, new Date(now))}
-              canEdit={admin && event.source === 'manual'}
-              onToggleIn={() => toggleIn(event)}
-              onOfferRide={() => postRide(event)}
-              onEdit={() => setFormFor(event)}
-              onCancel={() =>
-                run(async () => {
-                  await api.cancelCommunityEvent(event.id);
-                  await Promise.all([loadEvents(), load()]);
-                }, 'Event cancelled. Rides to it stay up as member rides.')
-              }
-              renderRide={renderRide}
-            />
-          ) : (
-            <Label>{weekdayLong(selectedDay)}</Label>
-          )}
+              <MountainRides title={event ? 'Other member rides' : 'Member rides'} note={`by mountain · ${longDay(selectedDay)}`} groups={groups} renderRide={renderRide} />
 
-          {/* The day's other events: tapping one shows it above. */}
-          {otherEvents.length ? (
-            <View style={{ gap: 8 }}>
-              <Label>{`Also on ${monthDay(selectedDay)}`}</Label>
-              <Card style={{ padding: 0 }}>
-                {otherEvents.map((e, i) => {
-                  const when = e.allDay ? 'All day' : clock(e.startsAt);
-                  const going = `${e.going} going`;
-                  return (
-                    <Pressable
-                      key={e.id}
-                      onPress={() => setChosenId(e.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${e.title}, ${when}, ${going}. Show this event`}
-                      style={({ pressed }) => ({
-                        minHeight: 44,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 12,
-                        paddingHorizontal: 14,
-                        paddingVertical: 10,
-                        borderTopWidth: i === 0 ? 0 : 1,
-                        borderTopColor: t.line,
-                        backgroundColor: pressed ? t.chip : 'transparent',
-                      })}
-                    >
-                      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.ink, fontSize: 15, fontWeight: '800' }}>
-                        {e.title}
-                      </Text>
-                      <Text style={{ color: t.muted, fontSize: 13 }}>{`${when} · ${going}`}</Text>
-                    </Pressable>
-                  );
-                })}
-              </Card>
+              {event || groups.length ? (
+                <View style={{ flexDirection: 'row' }}>
+                  <Button small variant="ghost" title={`+ Post a ride for ${monthDay(selectedDay)}`} onPress={() => postRide(null)} />
+                </View>
+              ) : null}
+
+              {!event && !groups.length ? (
+                <View style={{ borderWidth: 2, borderStyle: 'dashed', borderColor: t.line, borderRadius: 16, paddingVertical: 28, paddingHorizontal: 24, alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: t.ink, fontSize: 18, fontWeight: '900', textAlign: 'center' }}>Nothing on yet</Text>
+                  <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>
+                    Driving up? Post a ride and only {page.name} members will see it.
+                  </Text>
+                  <View style={{ marginTop: 6 }}>
+                    <Button small title={`+ Post a ride for ${monthDay(selectedDay)}`} onPress={() => postRide(null)} />
+                  </View>
+                </View>
+              ) : null}
             </View>
-          ) : null}
 
-          <MountainRides title={event ? 'Other member rides' : 'Member rides'} note={`by mountain · ${longDay(selectedDay)}`} groups={groups} renderRide={renderRide} />
-
-          {event || groups.length ? (
-            <View style={{ flexDirection: 'row' }}>
-              <Button small variant="ghost" title={`+ Post a ride for ${monthDay(selectedDay)}`} onPress={() => postRide(null)} />
+            <View style={compact ? undefined : { flexGrow: 1, flexShrink: 1, flexBasis: 340, maxWidth: 380 }}>
+              <EventCalendar
+                month={month}
+                onMonth={setMonth}
+                minMonth={range.minMonth}
+                maxMonth={range.maxMonth}
+                marks={marks}
+                selectedDays={selectedDays}
+                focusDay={selectedDay}
+                today={today}
+                onPick={pick}
+              />
             </View>
-          ) : null}
-
-          {!event && !groups.length ? (
-            <View style={{ borderWidth: 2, borderStyle: 'dashed', borderColor: t.line, borderRadius: 16, paddingVertical: 28, paddingHorizontal: 24, alignItems: 'center', gap: 8 }}>
-              <Text style={{ color: t.ink, fontSize: 18, fontWeight: '900', textAlign: 'center' }}>Nothing on yet</Text>
-              <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>
-                Driving up? Post a ride and only {page.name} members will see it.
-              </Text>
-              <View style={{ marginTop: 6 }}>
-                <Button small title={`+ Post a ride for ${monthDay(selectedDay)}`} onPress={() => postRide(null)} />
-              </View>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={compact ? undefined : { flexGrow: 1, flexShrink: 1, flexBasis: 340, maxWidth: 380 }}>
-          <EventCalendar
-            month={month}
-            onMonth={setMonth}
-            minMonth={range.minMonth}
-            maxMonth={range.maxMonth}
-            marks={marks}
-            selectedDays={selectedDays}
-            focusDay={selectedDay}
-            today={today}
-            onPick={pick}
-          />
-        </View>
-      </View>
+          </View>
+        </>
+      )}
     </FormScreen>
   );
 }

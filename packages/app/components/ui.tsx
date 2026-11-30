@@ -195,6 +195,48 @@ export function ChipRow({ children, wrap }: { children: ReactNode; wrap?: boolea
   );
 }
 
+/**
+ * A row of tabs that fills the width, for the sections of one page (a community's Events, Rides, Members).
+ * The selected tab is filled like a selected Chip. `badge` shows a small count that needs attention.
+ */
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { id: T; label: string; badge?: number }[];
+  value: T;
+  onChange: (id: T) => void;
+}) {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: t.surface, borderColor: t.line }]}>
+      {tabs.map((tab) => {
+        const on = tab.id === value;
+        return (
+          <Pressable
+            key={tab.id}
+            onPress={() => onChange(tab.id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={tab.badge ? `${tab.label}, ${tab.badge} waiting` : tab.label}
+            style={({ pressed }) => [styles.tab, { backgroundColor: on ? t.ink : 'transparent', opacity: pressed && !on ? 0.7 : 1 }]}
+          >
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: on ? t.bg : t.ink, fontSize: 14, fontWeight: '700' }}>
+              {tab.label}
+            </Text>
+            {tab.badge ? (
+              <View style={{ backgroundColor: t.accent, borderRadius: 999, minWidth: 18, paddingHorizontal: 5, paddingVertical: 1, alignItems: 'center' }}>
+                <Text style={{ color: t.accentInk, fontSize: 11, fontWeight: '800' }}>{tab.badge}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function TextLink({ children, onPress }: { children: ReactNode; onPress: () => void }) {
   const t = useTheme();
   return (
@@ -267,5 +309,8 @@ export const styles = StyleSheet.create({
   buttonSmall: { minHeight: 38, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10 },
   buttonText: { fontSize: 16, fontWeight: '800' },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  tabs: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, gap: 2 },
+  // Each tab is as wide as its label needs, then they share what's left, so "Members" with a count never clips on a narrow phone.
+  tab: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 44, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   notice: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
 });

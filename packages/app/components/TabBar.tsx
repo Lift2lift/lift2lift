@@ -4,22 +4,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCompact } from '../lib/layout';
 import { useTheme } from '../lib/theme';
 import { requestsWaiting, upcomingLegs } from '../lib/trips';
-import { useAuth, useMyRides, useNav, type Route } from '../providers';
+import { useMyRides, useNav, type Route } from '../providers';
 import { CarIcon, GroupIcon, MountainIcon } from './TabIcons';
 
-/** Bottom tab bar for the phone layout: Mountains, Rides, Post, Communities, Snow, Profile. */
+/**
+ * Bottom tab bar for the phone layout: Mountains, Rides, Post, Communities, Snow. Five tabs, so Post sits
+ * dead center with two on each side. Your profile is the account button at the top right (AppHeader).
+ */
 export function TabBar() {
   const t = useTheme();
   const nav = useNav();
   const compact = useCompact();
   const insets = useSafeAreaInsets();
-  const { session } = useAuth();
   const { trips, locked } = useMyRides();
   if (!compact || locked) return null; // ride mode hides the tabs
   const soon = (trips ? upcomingLegs(trips) : []).some((e) => new Date(e.at).getTime() - Date.now() < 24 * 3600 * 1000);
   const asks = requestsWaiting(trips).length;
 
-  const initial = ((session?.name || session?.email || '?')[0] || '?').toUpperCase();
   const tabs: { route: Route; label: string; a11y?: string; icon: (active: boolean) => ReactNode; match: Route[] }[] = [
     // Home base: pick a mountain, then see its rides.
     { route: '/', label: 'Mountains', match: ['/'], icon: (a) => <MountainIcon color={a ? t.ink : t.muted} cutout={t.surface} /> },
@@ -76,26 +77,6 @@ export function TabBar() {
       icon: (a) => <GroupIcon color={a ? t.ink : t.muted} cutout={t.surface} />,
     },
     { route: '/snow', label: 'Snow', match: ['/snow'], icon: (a) => <Text style={{ fontSize: 21, color: a ? t.snow : t.muted }}>❄</Text> },
-    {
-      route: '/profile',
-      label: 'Profile',
-      match: ['/profile', '/profile/setup', '/account', '/account/driver'],
-      icon: (a) => (
-        <View
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: 12,
-            borderWidth: 2,
-            borderColor: a ? t.ink : t.muted,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: a ? t.ink : t.muted, fontSize: 11, fontWeight: '900' }}>{initial}</Text>
-        </View>
-      ),
-    },
   ];
 
   return (
@@ -108,6 +89,10 @@ export function TabBar() {
         borderTopColor: t.line,
         paddingTop: 6,
         paddingBottom: Math.max(insets.bottom, 8),
+        // Pulls the outer tabs in from the screen's rounded corners. The five slots stay equal, so Post is
+        // exactly centered and the tabs either side mirror each other.
+        paddingLeft: Math.max(insets.left, 10),
+        paddingRight: Math.max(insets.right, 10),
       }}
     >
       {tabs.map((tab) => {
@@ -119,7 +104,7 @@ export function TabBar() {
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={tab.a11y ?? tab.label}
-            style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 2, opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingVertical: 2, opacity: pressed ? 0.7 : 1 })}
           >
             <View style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>{tab.icon(active)}</View>
             <Text

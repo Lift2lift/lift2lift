@@ -247,8 +247,11 @@ export type PickedPhoto = {
 /** Device features each app supplies: photo picking and opening Stripe's ID check. */
 export interface DeviceServices {
   platform: 'web' | 'ios';
-  /** File chooser on web, camera or library on iOS. Null if cancelled. */
-  pickPhoto(): Promise<PickedPhoto | null>;
+  /**
+   * File chooser on web, camera or library on iOS. Null if cancelled.
+   * `square` adds a crop step (move and zoom) and returns a square photo.
+   */
+  pickPhoto(options?: { square?: boolean }): Promise<PickedPhoto | null>;
   /** Opens Stripe's hosted ID check. On web this leaves the page; on iOS it resolves when the browser closes. */
   openIdentityCheck(url: string): Promise<void>;
   /** Where Google sends the browser back after sign-in: this page on the web, the app's address on iOS. */
@@ -385,6 +388,27 @@ export type JoinRequest = Person & { requestedAt: string };
 
 export type CommunityMember = Person & { role: CommunityRole; joinedAt: string };
 
+/** One page of a community's members. `total` counts every match, not just this page. */
+export type CommunityMemberPage = { total: number; members: CommunityMember[] };
+export type CommunityMemberQuery = {
+  /** Part of a name. */
+  search?: string;
+  /** Leave out for everyone. */
+  role?: CommunityRole;
+  offset?: number;
+  /** Up to 100; 50 when left out. */
+  limit?: number;
+};
+
+/**
+ * What an invite link (or its QR code) points at, before the person taps Join:
+ * the community, a brand-new code that still needs a name, or no match.
+ */
+export type CommunityInvite =
+  | { status: 'ok'; id: string; name: string; photoUrl: string | null; memberCount: number; already: boolean }
+  | { status: 'needs_setup' }
+  | { status: 'not_found' };
+
 /**
  * The admin card's view of a club calendar. `source` is null while someone has signed in with Google but
  * not picked a calendar yet (`googlePending`). Never holds a token.
@@ -413,7 +437,7 @@ export type CommunityPage = {
   listed: boolean;
   myRole: CommunityRole;
   memberCount: number;
-  members: CommunityMember[];
+  adminCount: number;
   /** Waiting requests to join (admins only; empty for members). */
   requests: JoinRequest[];
 };
@@ -510,7 +534,11 @@ export interface Api {
   joinCommunity(code: string): Promise<JoinCommunityResult>;
   /** A brand-new code: name the community and become its admin. */
   setupCommunity(code: string, name: string, description: string): Promise<JoinCommunityResult>;
+  /** What an invite code points at, without joining. Wrong codes count toward the hourly limit. */
+  communityInvite(code: string): Promise<CommunityInvite>;
   communityPage(communityId: string): Promise<CommunityPage>;
+  /** Members only. Admins first, then the longest-standing members. */
+  communityMembers(communityId: string, query?: CommunityMemberQuery): Promise<CommunityMemberPage>;
   /** Events overlapping the days fromDay..toDay (YYYY-MM-DD). */
   communityEvents(communityId: string, fromDay: string, toDay: string): Promise<CommunityEvent[]>;
   setEventRsvp(eventId: string, going: boolean): Promise<void>;

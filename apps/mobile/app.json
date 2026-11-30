@@ -15,6 +15,7 @@
     "ios": {
       "bundleIdentifier": "app.lift2lift.ios",
       "supportsTablet": false,
+      "associatedDomains": ["applinks:www.lift2lift.net", "applinks:lift2lift.net"],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleAllowMixedLocalizations": true
