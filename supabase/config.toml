@@ -110,5 +110,17 @@ verify_jwt = true
 project_id = "vpkxesucfaofwazqgpni"
 
 [remotes.production.auth]
-site_url = "https://lift2lift.vercel.app"
-additional_redirect_urls = ["https://lift2lift.vercel.app", "lift2lift://"]
+site_url = "https://www.lift2lift.net"
+additional_redirect_urls = [
+  "https://www.lift2lift.net",
+  "https://www.lift2lift.net/**",
+  "https://lift2lift.net",
+  "https://lift2lift.net/**",
+  "lift2lift://",
+  # Older Vercel address and preview deployments, kept so sign-in still works there.
+  "https://lift2lift.vercel.app",
+  "https://lift2lift-pool-8817.vercel.app/",
+  "https://lift2lift-pool-8817.vercel.app/**",
+  "https://lift2lift-*-pool-8817.vercel.app",
+  "https://lift2lift-*-pool-8817.vercel.app/**",
+]
