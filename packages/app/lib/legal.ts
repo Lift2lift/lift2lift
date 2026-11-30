@@ -9,14 +9,14 @@ import { CARPOOL_DISCLAIMER } from './rules';
 
 export const LEGAL_UPDATED = 'November 29, 2026';
 /** Saved on the account at sign-up (auth user metadata terms_version). */
-export const TERMS_VERSION = '2026-11-29';
+export const TERMS_VERSION = '2026-11-29.2'; // .2: names Lift2Lift LLC
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { title: string; intro: string; sections: LegalSection[] };
 
 export const PRIVACY_POLICY: LegalDoc = {
   title: 'Privacy policy',
-  intro: `Lift2Lift helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `Lift2Lift LLC ("Lift2Lift," "we" or "us") runs Lift2Lift, which helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'What we collect',
@@ -110,7 +110,7 @@ export const PRIVACY_POLICY: LegalDoc = {
 
 export const TERMS: LegalDoc = {
   title: 'Terms of use and community guidelines',
-  intro: `By creating an account you agree to these terms. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `These terms are an agreement between you and Lift2Lift LLC ("Lift2Lift," "we" or "us"), the company that runs the Lift2Lift app and website. By creating an account you agree to them. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'Who can use Lift2Lift',
@@ -170,13 +170,13 @@ export const TERMS: LegalDoc = {
     {
       heading: 'No warranty, limited liability',
       body: [
-        'Lift2Lift is provided "as is". Forecasts, drive times and mileage are estimates. To the extent the law allows, Lift2Lift and its team are not liable for any trip, accident, injury, loss or dispute between members, and our total liability is limited to $50.',
+        'Lift2Lift is provided "as is". Forecasts, drive times and mileage are estimates. To the extent the law allows, Lift2Lift LLC and its owners, managers, employees and team are not liable for any trip, accident, injury, loss or dispute between members, and our total liability is limited to $50.',
       ],
     },
     {
       heading: 'Apple',
       body: [
-        'If you use the iPhone app: these terms are between you and Lift2Lift, not Apple. Apple has no duty to provide support or maintenance and is not responsible for claims about the app. Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them.',
+        'If you use the iPhone app: these terms are between you and Lift2Lift LLC, not Apple. Apple has no duty to provide support or maintenance and is not responsible for claims about the app. Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them.',
       ],
     },
     {

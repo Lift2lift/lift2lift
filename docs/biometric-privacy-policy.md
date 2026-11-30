@@ -42,4 +42,4 @@ Colorado residents can ask what biometric data we or our service providers hold 
 
 ## Contact
 
-[Name] · [email] · Lift2Lift, Boulder, Colorado
+[Name] · [email] · Lift2Lift LLC, Boulder, Colorado
