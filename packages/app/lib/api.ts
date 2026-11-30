@@ -2,7 +2,7 @@ import { TERMS_VERSION } from './legal';
 import type { Session as SupabaseSession, SupabaseClient } from '@supabase/supabase-js';
 import { friendlyError } from './errors';
 import { fetchForecast } from './forecast';
-import type { Api, BoardRide, SeatRequest, SeatStatus, ChatMessage, Community, CommunityEvent, CommunityPage, CommunityRole, GoogleCalendarChoice, JoinCommunityResult, PopularCommunity, DriverVerification, FriendPerson, FriendState, Gender, PendingReview, PickedPhoto, ProfileFields, ProfilePage, RatingSummary, Review, SeatLegs, Session, Trip, TripType } from './types';
+import type { Api, BoardRide, SeatRequest, SeatStatus, ChatMessage, Community, CommunityEvent, CommunityInvite, CommunityMember, CommunityPage, CommunityRole, GoogleCalendarChoice, JoinCommunityResult, PopularCommunity, DriverVerification, FriendPerson, FriendState, Gender, PendingReview, PickedPhoto, ProfileFields, ProfilePage, RatingSummary, Review, SeatLegs, Session, Trip, TripType } from './types';
 
 type BoardRow = {
   id: string;
@@ -412,15 +412,26 @@ export function createApi(supabase: SupabaseClient): Api {
       );
       return data as JoinCommunityResult;
     },
+    async communityInvite(code) {
+      const { data } = check(await supabase.rpc('community_invite_preview', { p_code: normalizeCommunityCode(code) }));
+      const d = data as { status: 'ok' | 'needs_setup' | 'not_found'; id?: string; name?: string; photo_path?: string | null; member_count?: number; already?: boolean };
+      if (d.status !== 'ok') return { status: d.status };
+      const photo = await communityPhotos([d.photo_path]);
+      return {
+        status: 'ok',
+        id: d.id!,
+        name: d.name!,
+        photoUrl: photo(d.photo_path),
+        memberCount: Number(d.member_count ?? 0),
+        already: !!d.already,
+      } satisfies CommunityInvite;
+    },
     async communityPage(communityId) {
-      const { data } = check(await supabase.rpc('community_page', { p_community_id: communityId }));
-      type M = { id: string; full_name: string; avatar_path: string | null; gender: Gender | null; role: CommunityRole; joined_at: string };
+      // The members list loads a page at a time (communityMembers), so the page itself skips it.
+      const { data } = check(await supabase.rpc('community_page', { p_community_id: communityId, p_with_members: false }));
       type Q = { id: string; full_name: string; avatar_path: string | null; gender: Gender | null; requested_at: string };
-      const d = data as { id: string; name: string; description: string; photo_path: string | null; code: string | null; listed: boolean; my_role: CommunityRole; member_count: number; members: M[]; requests: Q[] };
-      const [urls, photo] = await Promise.all([
-        signAvatars([...d.members, ...(d.requests ?? [])].map((m) => m.avatar_path)),
-        communityPhotos([d.photo_path]),
-      ]);
+      const d = data as { id: string; name: string; description: string; photo_path: string | null; code: string | null; listed: boolean; my_role: CommunityRole; member_count: number; admin_count: number; requests: Q[] };
+      const [urls, photo] = await Promise.all([signAvatars((d.requests ?? []).map((m) => m.avatar_path)), communityPhotos([d.photo_path])]);
       return {
         id: d.id,
         name: d.name,
@@ -430,14 +441,7 @@ export function createApi(supabase: SupabaseClient): Api {
         listed: d.listed !== false,
         myRole: d.my_role,
         memberCount: Number(d.member_count),
-        members: d.members.map((m) => ({
-          id: m.id,
-          name: m.full_name,
-          avatarUrl: m.avatar_path ? urls[m.avatar_path] ?? null : null,
-          gender: m.gender,
-          role: m.role,
-          joinedAt: m.joined_at,
-        })),
+        adminCount: Number(d.admin_count ?? 0),
         requests: (d.requests ?? []).map((q) => ({
           id: q.id,
           name: q.full_name,
@@ -446,6 +450,33 @@ export function createApi(supabase: SupabaseClient): Api {
           requestedAt: q.requested_at,
         })),
       } satisfies CommunityPage;
+    },
+    async communityMembers(communityId, query = {}) {
+      const { data } = check(
+        await supabase.rpc('community_member_list', {
+          p_community_id: communityId,
+          p_search: query.search ?? '',
+          p_role: query.role ?? null,
+          p_limit: query.limit ?? 50,
+          p_offset: query.offset ?? 0,
+        }),
+      );
+      type M = { id: string; full_name: string; avatar_path: string | null; gender: Gender | null; role: CommunityRole; joined_at: string };
+      const d = data as { total: number; members: M[] };
+      const urls = await signAvatars(d.members.map((m) => m.avatar_path));
+      return {
+        total: Number(d.total),
+        members: d.members.map(
+          (m): CommunityMember => ({
+            id: m.id,
+            name: m.full_name,
+            avatarUrl: m.avatar_path ? urls[m.avatar_path] ?? null : null,
+            gender: m.gender,
+            role: m.role,
+            joinedAt: m.joined_at,
+          }),
+        ),
+      };
     },
     async communityCalendar(communityId) {
       const { data } = check(await supabase.rpc('community_calendar', { p_community_id: communityId }));

@@ -59,6 +59,7 @@ export type Route =
   | '/friends'
   | '/communities'
   | '/community'
+  | '/join'
   | '/verified'
   | '/sign-in'
   | '/sign-up'
@@ -72,8 +73,8 @@ export type Nav = {
 };
 
 export const AUTH_ROUTES: Route[] = ['/sign-in', '/sign-up', '/verify', '/forgot-password'];
-/** Open to everyone, signed in or not (Stripe's "you're done" page for iOS). */
-export const PUBLIC_ROUTES: Route[] = ['/verified', '/privacy', '/terms'];
+/** Open to everyone, signed in or not (Stripe's "you're done" page for iOS, and invite links, which offer sign-up when signed out). */
+export const PUBLIC_ROUTES: Route[] = ['/verified', '/privacy', '/terms', '/join'];
 
 const NavContext = createContext<Nav | null>(null);
 

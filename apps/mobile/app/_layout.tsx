@@ -1,4 +1,4 @@
-import { AppProviders, CarpoolNoticeGate, Loading, useAuth, useTheme, withQuery, type Nav, type Route } from '@lift2lift/app';
+import { AppProviders, CarpoolNoticeGate, Loading, PendingInviteGate, useAuth, useTheme, withQuery, type Nav, type Route } from '@lift2lift/app';
 import * as Notifications from 'expo-notifications';
 import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -41,6 +41,8 @@ function RootStack() {
       {/* Open signed in or out (linked from sign-up and Account). */}
       <Stack.Screen name="privacy" />
       <Stack.Screen name="terms" />
+      {/* Invite links and QR codes. Signed out, it offers sign-up and comes back here afterwards. */}
+      <Stack.Screen name="join" />
     </Stack>
   );
 }
@@ -89,6 +91,7 @@ export default function RootLayout() {
       <AppProviders api={api} nav={nav} device={nativeDevice}>
         <StatusBar style="light" />
         <RootStack />
+        <PendingInviteGate />
         <CarpoolNoticeGate />
       </AppProviders>
     </SafeAreaProvider>

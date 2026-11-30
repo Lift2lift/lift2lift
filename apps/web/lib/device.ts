@@ -1,6 +1,7 @@
 'use client';
 
 import type { DeviceServices, PickedPhoto } from '@lift2lift/app';
+import { cropSquare } from './cropper';
 
 const MAX_SIDE = 1800; // px; plenty to read a license, keeps uploads small
 
@@ -70,8 +71,11 @@ export const webDevice: DeviceServices = {
     return result;
   },
 
-  /** Opens the file chooser (on phones this offers the camera too), then shrinks the photo to a JPEG. */
-  pickPhoto() {
+  /**
+   * Opens the file chooser (on phones this offers the camera too), then shrinks the photo to a JPEG.
+   * `square` adds the move-and-zoom step; a photo the browser can't show (some HEIC) skips it and uploads as it is.
+   */
+  pickPhoto(opts) {
     return new Promise<PickedPhoto | null>((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -88,7 +92,7 @@ export const webDevice: DeviceServices = {
         const file = input.files?.[0];
         if (!file) return done(null);
         try {
-          done(await shrink(file));
+          done(opts?.square ? await cropSquare(file).catch(() => shrink(file)) : await shrink(file));
         } catch (e) {
           settled = true;
           reject(e);

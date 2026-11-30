@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { AppHeader } from '../components/AppHeader';
 import { Avatar } from '../components/Avatar';
+import { QrModal, saveQrImage } from '../components/QrCode';
 import { Button, Card, FormScreen, Heading, Label, Loading, Muted, Notice } from '../components/ui';
+import { shareOrCopy, SIGN_UP_LINK } from '../lib/communities';
 import { RESORT_BY_ID } from '../lib/resorts';
 import { useTheme } from '../lib/theme';
 import type { FriendPerson, FriendState, MyFriends } from '../lib/types';
@@ -221,7 +223,49 @@ export function FriendsScreen() {
           </Card>
         </View>
       ) : null}
+
+      <GetTheApp />
     </FormScreen>
+  );
+}
+
+/**
+ * For friends who aren't on Lift2Lift yet: a QR code (and a link to send) that opens the app if they have it
+ * and the sign-up page if they don't.
+ */
+function GetTheApp() {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
+  return (
+    <View style={{ gap: 8 }}>
+      <Label>Not on Lift2Lift yet?</Label>
+      <Card style={{ padding: 14, gap: 12 }}>
+        <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>Show a friend this QR code, or send them the link. It takes them straight to sign-up.</Text>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Button small title="Show QR code" onPress={() => setOpen(true)} />
+          <Button
+            small
+            variant="ghost"
+            title="Send link"
+            onPress={async () => {
+              const r = await shareOrCopy(`Carpool to ski with me on Lift2Lift: ${SIGN_UP_LINK}`);
+              setNote(r === 'copied' ? { text: 'Copied the link. Paste it into a text.', kind: 'success' } : r === 'failed' ? { text: `Couldn't share. The link is ${SIGN_UP_LINK}`, kind: 'error' } : null);
+            }}
+          />
+        </View>
+        {note ? <Notice kind={note.kind}>{note.text}</Notice> : null}
+      </Card>
+      <QrModal
+        visible={open}
+        onClose={() => setOpen(false)}
+        value={SIGN_UP_LINK}
+        title="Get Lift2Lift"
+        caption="Scan with your phone camera to sign up"
+        footnote="For CU Boulder students, with a @colorado.edu email"
+        onSave={Platform.OS === 'web' ? () => void saveQrImage(SIGN_UP_LINK, 'lift2lift-sign-up-qr.png', 'Lift2Lift', 'Carpool to ski. Scan to sign up.') : undefined}
+      />
+    </View>
   );
 }
 
