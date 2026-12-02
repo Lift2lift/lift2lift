@@ -17,7 +17,7 @@ const emailProps = {
   placeholder: 'you@school.edu',
 } as const;
 
-/** "I agree to the Terms and Privacy policy", required to create an account. */
+/** "I agree to the Terms and Privacy and cookies policy", required to create an account. */
 function AgreeBox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   const t = useTheme();
   return (
@@ -26,7 +26,7 @@ function AgreeBox({ checked, onChange }: { checked: boolean; onChange: (v: boole
         onPress={() => onChange(!checked)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
-        accessibilityLabel="I agree to the Terms and Privacy policy"
+        accessibilityLabel="I agree to the Terms and Privacy and cookies policy"
         hitSlop={8}
         style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: checked ? t.accent : t.line, backgroundColor: checked ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}
       >
@@ -39,7 +39,7 @@ function AgreeBox({ checked, onChange }: { checked: boolean; onChange: (v: boole
         </PageLink>{' '}
         (no tolerance for abusive content or users) and the{' '}
         <PageLink to="/privacy" style={{ color: t.link, fontWeight: '700' }}>
-          Privacy policy
+          Privacy and cookies policy
         </PageLink>
         .
       </Text>
@@ -93,7 +93,7 @@ function About() {
       </Text>
       <Text style={p}>
         <PageLink to="/privacy" style={link}>
-          Privacy policy
+          Privacy and cookies policy
         </PageLink>
         {'  ·  '}
         <PageLink to="/terms" style={link}>
@@ -194,7 +194,7 @@ export function SignInScreen() {
       <GoogleButton onError={setError} />
       <Text style={{ color: useTheme().muted, fontSize: 12, textAlign: 'center' }}>
         By continuing you agree to the <PageLink to="/terms" style={{ textDecorationLine: 'underline' }}>Terms</PageLink> and{' '}
-        <PageLink to="/privacy" style={{ textDecorationLine: 'underline' }}>Privacy policy</PageLink>.
+        <PageLink to="/privacy" style={{ textDecorationLine: 'underline' }}>Privacy and cookies policy</PageLink>.
       </Text>
       <Footer>
         New here? <TextLink onPress={() => nav.push('/sign-up')}>Create an account</TextLink>
@@ -226,7 +226,7 @@ export function SignUpScreen() {
     if (!isValidEmail(clean)) return setError('Enter a valid email address.');
     if (!isSchoolEmail(clean)) return setError(SCHOOL_EMAIL_ERROR);
     if (password.length < MIN_PASSWORD_LENGTH) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
-    if (!agreed) return setError('Agree to the Terms and Privacy policy to create an account.');
+    if (!agreed) return setError('Agree to the Terms and Privacy and cookies policy to create an account.');
     setLoading(true);
     try {
       const { needsVerification } = await api.signUp(cleanName, clean, password);

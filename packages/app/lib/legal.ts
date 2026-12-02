@@ -1,7 +1,10 @@
 /**
- * Privacy policy and terms of use, shown in the app (Account → Privacy policy,
- * Terms) and on the website at /privacy and /terms. Written to match what the
- * code does today. Have a lawyer review before launch, and bump the date and
+ * Privacy and cookies policy and terms of use, shown in the app (Account →
+ * Privacy and cookies policy, Terms) and on the website at /privacy and /terms.
+ * The privacy and cookies policy is part of the terms: the terms page prints it
+ * in full after the terms, and /privacy shows it on its own (the App Store and
+ * Google need a standalone privacy URL). Written to match what the code does
+ * today. Have a lawyer review before launch, and bump the date and
  * TERMS_VERSION whenever either changes.
  */
 import { SITE_URL, SUPPORT_EMAIL } from './config';
@@ -9,7 +12,7 @@ import { CARPOOL_DISCLAIMER } from './rules';
 
 export const LEGAL_UPDATED = 'December 2, 2026';
 /** Saved on the account at sign-up (auth user metadata terms_version). */
-export const TERMS_VERSION = '2026-12-02';
+export const TERMS_VERSION = '2026-12-02.2'; // .2: privacy and cookies policy is part of the terms
 
 /** The legal entity behind Lift2Lift. */
 export const COMPANY_NAME = 'Lift2Lift LLC';
@@ -18,21 +21,33 @@ export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { title: string; intro: string; sections: LegalSection[] };
 
 export const PRIVACY_POLICY: LegalDoc = {
-  title: 'Privacy policy',
-  intro: `Lift2Lift is run by ${COMPANY_NAME} ("Lift2Lift", "we", "us"). It helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
+  title: 'Privacy and cookies policy',
+  intro: `Lift2Lift is run by ${COMPANY_NAME} ("Lift2Lift", "we", "us"). It helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, how to delete it, and what the website and app store on your device. It is part of our terms of use. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
+    {
+      heading: 'The short version',
+      body: [
+        'We never sell, rent or trade your personal information, and we don\'t share it with advertisers or data brokers.',
+        'We collect only what Lift2Lift needs to work, all of it listed below, and nothing else.',
+        'No ads, no advertising or tracking cookies, no analytics trackers, and no following you across other apps or websites.',
+        'You can delete your account, and the data that goes with it, at any time in the app.',
+      ],
+    },
     {
       heading: 'What we collect',
       body: [
-        `Account: your name, your school (.edu) email address and a password (stored only as a secure hash by our database provider).`,
+        `Account: your name, your school (.edu) email address and a password (stored only as a secure hash by our database provider). If you choose "Continue with Google" on the website, Google shares your name, email address and Google profile picture with us instead, and there is no password. We use the name and email for your account and don't use the picture.`,
         'Profile: what you choose to add, such as gender, ski or snowboard, home mountain, year and major, hometown, bio, Instagram handle, quick answers and interests.',
         'Verification: to post rides or call shotgun you verify once. You add a photo of your driver\'s license and a selfie. Drivers also add a photo of their insurance card. See "Photos, ID and biometric data" below.',
         'Rides: rides you post or book, pickup and drop-off spots and times, the driving miles for each ride, contact details you give riders, check-ins, and ride chat messages.',
         'Address search: when you search for a pickup or drop-off address while posting a ride, what you type goes to Mapbox to find the place. Our server keeps the place\'s location for up to an hour to measure the driving miles for the gas cap, and deletes it, and any route you didn\'t use, within a day. Your phone never receives it. Rides keep only the place name and the miles.',
         'Community: reviews you write and receive, friends, people you block, and reports you send.',
+        'Clubs: clubs you join or ask to join, club events you say you\'re going to, and, if you run a club, its name, description and photo.',
         'Device: a push notification token so we can send ride reminders, if you allow notifications.',
         'Club calendars: if you are a club admin and connect a Google Calendar, the calendar data described in "Club calendars and Google data" below. A pasted calendar link is covered there too.',
-        'Apart from the address search above, we do not collect your location, contacts, browsing history or advertising identifiers.',
+        'Drive times: if you allow it, the app uses your location to show live drive times, with traffic, to each mountain. It is rounded to about 1 km, sent through our server to Mapbox, and never stored. If you say no, you see typical drive times from Boulder instead.',
+        'Technical logs: like any website, our hosting providers (Vercel and Supabase) keep request logs, including IP addresses, for a limited time to run and secure the service. We don\'t use them to track you.',
+        'Apart from the address search and drive times above, we do not collect your location, contacts, browsing history or advertising identifiers.',
       ],
     },
     {
@@ -62,21 +77,32 @@ export const PRIVACY_POLICY: LegalDoc = {
       body: [
         `To run Lift2Lift: confirm you're a college student, add you to your school's community if it has one, show rides, book seats, send ride reminders, run ride chat, and show profiles and reviews.`,
         'To keep people safe: verify drivers, enforce Colorado carpool rules, filter abusive language, and review reports.',
-        'We do not show ads, we do not sell your data, and we do not track you across other apps or websites.',
+        'We do not sell, rent or trade your data, share it for targeted advertising, or give it to data brokers. We do not show ads, track you across other apps or websites, or use your data to train AI models.',
       ],
     },
     {
       heading: 'Who can see what',
       body: [
-        'Other signed-in members see your profile, photo, rides, reviews and friends. A driver\'s phone number or handle is shown only to riders who booked a seat. Ride chat is visible only to the driver and riders on that ride.',
+        'Other signed-in members see your profile, photo, rides, reviews and friends. A driver\'s phone number or handle is shown only to riders the driver confirmed. Ride chat is visible only to the driver and riders on that ride.',
         'People you block can\'t see your rides, profile, messages or reviews, and you can\'t see theirs.',
       ],
     },
     {
       heading: 'Service providers',
       body: [
-        'Supabase (database, sign-in, file storage), Amazon Web Services (license, selfie and insurance checks), Expo and Apple (push notifications), Vercel (website hosting), Mapbox (address search, driving miles and drive times), and Google (the Calendar API, only for clubs whose admin connects a Google Calendar). They process data only to provide their service to us.',
+        'Supabase (database, sign-in, file storage), Amazon Web Services (license, selfie and insurance checks), Expo and Apple (push notifications), Vercel (website hosting), Mapbox (address search, driving miles and drive times), Open-Meteo (snow forecasts: your device asks it for mountain forecasts directly, so it sees your IP address but nothing about who you are), and Google (the Calendar API, only for clubs whose admin connects a Google Calendar). They process data only to provide their service to us.',
         'We share information with law enforcement only when the law requires it or someone\'s safety is at risk.',
+      ],
+    },
+    {
+      heading: 'Cookies and storage on your device',
+      body: [
+        'Lift2Lift does not use cookies or anything like them to track you, show you ads, or measure you with analytics, and we don\'t use any third-party advertising or analytics tools. Our website does not set cookies of its own.',
+        'The website saves a few things in your browser\'s storage because it needs them to work, and the iPhone app saves the same things on your phone: your sign-in, so you stay signed in (kept by Supabase, our sign-in provider); that you acknowledged the Colorado carpool notice; the ski pass you picked as a filter; and a club invite you opened before signing in, so you can join right after. The website also remembers, until you close the tab, that you\'ve seen the opening animation.',
+        'None of this is shared with anyone or used for anything else. Because it is all needed for the site to work, there is no cookie banner. Clearing your browser\'s data for the site signs you out and resets these choices.',
+        'If you continue with Google, or a club admin connects a Google Calendar, you sign in on Google\'s own site, where Google sets its own cookies under Google\'s privacy and cookie policies.',
+        'Global Privacy Control and Do Not Track: we don\'t sell data or do targeted advertising, so there is nothing to opt out of. If your browser sends either signal, we treat it as an opt-out anyway.',
+        'If we ever want to add analytics or any cookie the site doesn\'t need to work, we will update this policy first and ask for your permission before using it.',
       ],
     },
     {
@@ -97,6 +123,7 @@ export const PRIVACY_POLICY: LegalDoc = {
       heading: 'Your rights',
       body: [
         `Colorado residents (and everyone else) can ask what we hold about them, ask us to correct or delete it, and ask for a copy. Email ${SUPPORT_EMAIL}. We'll answer within 45 days.`,
+        'We do not sell personal data or use it for targeted advertising or profiling, so there is nothing to opt out of. If that ever changed, we would give you a way to opt out first.',
         'If a security incident affects your data, we will notify you and the Colorado Attorney General as the law requires.',
       ],
     },
@@ -113,7 +140,7 @@ export const PRIVACY_POLICY: LegalDoc = {
 
 export const TERMS: LegalDoc = {
   title: 'Terms of use and community guidelines',
-  intro: `These terms are an agreement between you and ${COMPANY_NAME} ("Lift2Lift", "we", "us"). By creating an account you agree to them. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `These terms are an agreement between you and ${COMPANY_NAME} ("Lift2Lift", "we", "us"). They include our privacy and cookies policy, printed in full below. By creating an account you agree to them. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'Who can use Lift2Lift',
@@ -165,6 +192,13 @@ export const TERMS: LegalDoc = {
       ],
     },
     {
+      heading: 'Privacy and cookies',
+      body: [
+        `Our privacy and cookies policy is part of these terms. It explains what we collect, why, who we share it with, how to delete it, and what the website and app store on your device. In short: we collect only what Lift2Lift needs to work, we never sell your data, and we use no advertising, analytics or tracking cookies. It is printed in full below and at ${SITE_URL}/privacy.`,
+        `In short: ${COMPANY_NAME} never sells your personal information, collects only what Lift2Lift needs to work, and uses no advertising or tracking cookies. By using Lift2Lift you agree to the storage it needs to work, such as keeping you signed in.`,
+      ],
+    },
+    {
       heading: 'Ending your account',
       body: [
         'You can delete your account any time in Account → Delete account. We may suspend or delete accounts that break these terms, put others at risk, or are no longer tied to a student email.',
@@ -173,13 +207,13 @@ export const TERMS: LegalDoc = {
     {
       heading: 'No warranty, limited liability',
       body: [
-        'Lift2Lift is provided "as is". Forecasts, drive times and mileage are estimates. To the extent the law allows, Lift2Lift and its team are not liable for any trip, accident, injury, loss or dispute between members, and our total liability is limited to $50.',
+        `Lift2Lift is provided "as is". Forecasts, drive times and mileage are estimates. To the extent the law allows, ${COMPANY_NAME} and its owners, managers, employees and team are not liable for any trip, accident, injury, loss or dispute between members, and our total liability is limited to $50.`,
       ],
     },
     {
       heading: 'Apple',
       body: [
-        'If you use the iPhone app: these terms are between you and Lift2Lift, not Apple. Apple has no duty to provide support or maintenance and is not responsible for claims about the app. Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them.',
+        `If you use the iPhone app: these terms are between you and ${COMPANY_NAME}, not Apple. Apple has no duty to provide support or maintenance and is not responsible for claims about the app. Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them.`,
       ],
     },
     {
