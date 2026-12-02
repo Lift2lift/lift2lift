@@ -5,7 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { ConfirmSheet } from '../components/Safety';
 import { Button, Card, Field, FormScreen, Heading, Loading, Muted, Notice, TextLink } from '../components/ui';
 import { SUPPORT_EMAIL } from '../lib/config';
-import { PRIVACY_POLICY, TERMS } from '../lib/legal';
+import { COMPANY_NAME, PRIVACY_POLICY, TERMS } from '../lib/legal';
 import { useTheme } from '../lib/theme';
 import type { BlockedPerson } from '../lib/types';
 import { useApi, useAuth, useNav } from '../providers';
@@ -31,6 +31,7 @@ export function LegalScreen({ doc }: { doc: 'privacy' | 'terms' }) {
           ))}
         </View>
       ))}
+      <Text style={{ color: t.muted, fontSize: 13 }}>{`© ${new Date().getFullYear()} ${COMPANY_NAME}`}</Text>
     </FormScreen>
   );
 }

@@ -7,16 +7,19 @@
 import { SITE_URL, SUPPORT_EMAIL } from './config';
 import { CARPOOL_DISCLAIMER } from './rules';
 
-export const LEGAL_UPDATED = 'November 29, 2026';
+export const LEGAL_UPDATED = 'December 2, 2026';
 /** Saved on the account at sign-up (auth user metadata terms_version). */
-export const TERMS_VERSION = '2026-11-29';
+export const TERMS_VERSION = '2026-12-02';
+
+/** The legal entity behind Lift2Lift. */
+export const COMPANY_NAME = 'Lift2Lift LLC';
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { title: string; intro: string; sections: LegalSection[] };
 
 export const PRIVACY_POLICY: LegalDoc = {
   title: 'Privacy policy',
-  intro: `Lift2Lift helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `Lift2Lift is run by ${COMPANY_NAME} ("Lift2Lift", "we", "us"). It helps college students share rides to Colorado ski areas. This policy explains what we collect, why, who we share it with, and how to delete it. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'What we collect',
@@ -110,7 +113,7 @@ export const PRIVACY_POLICY: LegalDoc = {
 
 export const TERMS: LegalDoc = {
   title: 'Terms of use and community guidelines',
-  intro: `By creating an account you agree to these terms. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
+  intro: `These terms are an agreement between you and ${COMPANY_NAME} ("Lift2Lift", "we", "us"). By creating an account you agree to them. If you don't agree, don't use Lift2Lift. Questions: ${SUPPORT_EMAIL}.`,
   sections: [
     {
       heading: 'Who can use Lift2Lift',
