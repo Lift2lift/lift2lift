@@ -5,12 +5,16 @@ import { Avatar } from '../components/Avatar';
 import { ConfirmSheet } from '../components/Safety';
 import { Button, Card, Field, FormScreen, Heading, Loading, Muted, Notice, TextLink } from '../components/ui';
 import { SUPPORT_EMAIL } from '../lib/config';
-import { COMPANY_NAME, PRIVACY_POLICY, TERMS } from '../lib/legal';
+import { COMPANY_NAME, PRIVACY_POLICY, TERMS, type LegalDoc } from '../lib/legal';
 import { useTheme } from '../lib/theme';
 import type { BlockedPerson } from '../lib/types';
 import { useApi, useAuth, useNav } from '../providers';
 
-/** Privacy policy or terms. Open to everyone, signed in or not. */
+/**
+ * Privacy and cookies policy, or the terms. Open to everyone, signed in or not.
+ * The privacy and cookies policy is part of the terms, so the terms page prints
+ * it in full after the terms.
+ */
 export function LegalScreen({ doc }: { doc: 'privacy' | 'terms' }) {
   const t = useTheme();
   const nav = useNav();
@@ -20,6 +24,24 @@ export function LegalScreen({ doc }: { doc: 'privacy' | 'terms' }) {
     <FormScreen header={session ? <AppHeader /> : undefined}>
       {!session ? <TextLink onPress={() => nav.back()}>‹ Back</TextLink> : null}
       <Heading title={d.title} />
+      <LegalBody doc={d} />
+      {doc === 'terms' ? (
+        <View style={{ gap: 16, borderTopWidth: 1, borderTopColor: t.line, paddingTop: 20, marginTop: 4 }}>
+          <Text accessibilityRole="header" style={{ color: t.ink, fontSize: 22, fontWeight: '900' }}>
+            {PRIVACY_POLICY.title}
+          </Text>
+          <LegalBody doc={PRIVACY_POLICY} />
+        </View>
+      ) : null}
+      <Text style={{ color: t.muted, fontSize: 13 }}>{`© ${new Date().getFullYear()} ${COMPANY_NAME}`}</Text>
+    </FormScreen>
+  );
+}
+
+function LegalBody({ doc: d }: { doc: LegalDoc }) {
+  const t = useTheme();
+  return (
+    <>
       <Text style={{ color: t.ink, fontSize: 15, lineHeight: 23 }}>{d.intro}</Text>
       {d.sections.map((s) => (
         <View key={s.heading} style={{ gap: 6 }}>
@@ -31,8 +53,7 @@ export function LegalScreen({ doc }: { doc: 'privacy' | 'terms' }) {
           ))}
         </View>
       ))}
-      <Text style={{ color: t.muted, fontSize: 13 }}>{`© ${new Date().getFullYear()} ${COMPANY_NAME}`}</Text>
-    </FormScreen>
+    </>
   );
 }
 
@@ -121,7 +142,7 @@ export function HelpLinks() {
     <View style={{ gap: 10 }}>
       <TextLink onPress={() => nav.push('/account/blocked')}>Blocked people</TextLink>
       <TextLink onPress={() => nav.push('/terms')}>Terms and community guidelines</TextLink>
-      <TextLink onPress={() => nav.push('/privacy')}>Privacy policy</TextLink>
+      <TextLink onPress={() => nav.push('/privacy')}>Privacy and cookies policy</TextLink>
       <TextLink onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Lift2Lift%20help`).catch(() => {})}>{`Contact support (${SUPPORT_EMAIL})`}</TextLink>
     </View>
   );

@@ -74,7 +74,7 @@ No location, contacts, browsing, purchases or diagnostics are collected.
 > - Rides tab: pick a day, then a mountain. "Dana Demo" has rides every day for the next 10 days. Tap "Call shotgun" to book.
 > - Your Rides tab: the booked ride and its group chat. Every message from someone else has "Report".
 > - Tap Dana's photo to open her profile. There you'll find **Report** and **Block** (blocking hides each person from the other everywhere and stops booking together). Reviews also have "Report review".
-> - Account (top-right avatar → Account settings): Blocked people, Terms, Privacy policy, Contact support, and **Delete account** at the bottom.
+> - Account (top-right avatar → Account settings): Blocked people, Terms, Privacy and cookies policy, Contact support, and **Delete account** at the bottom.
 >
 > Moderation: users agree to the Terms (zero tolerance for objectionable content) at sign-up. Chat, reviews and profiles are filtered for banned words. Reports reach our team and are acted on within 24 hours.
 >
