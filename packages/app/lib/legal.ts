@@ -12,7 +12,7 @@ import { CARPOOL_DISCLAIMER } from './rules';
 
 export const LEGAL_UPDATED = 'December 2, 2026';
 /** Saved on the account at sign-up (auth user metadata terms_version). */
-export const TERMS_VERSION = '2026-12-02.2'; // .2: privacy and cookies policy is part of the terms
+export const TERMS_VERSION = '2026-12-02.3'; // .2: privacy and cookies policy is part of the terms. .3: contact email is team@lift2lift.net
 
 /** The legal entity behind Lift2Lift. */
 export const COMPANY_NAME = 'Lift2Lift LLC';

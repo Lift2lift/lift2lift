@@ -1,0 +1,329 @@
+/*
+ * The public website (home page for signed-out visitors, and /support).
+ * Plain HTML and CSS, so it renders on the server and works without
+ * JavaScript or an account. App pages use react-native-web instead.
+ */
+
+.page {
+  flex: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #070d18;
+  color: #e8eef6;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Signed-in visitors get the ride board. Until the app loads, hide the home page
+   from them (layout.tsx sets data-session when a saved sign-in exists). */
+:global(html[data-session]) .home {
+  visibility: hidden;
+}
+
+.page a {
+  color: inherit;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.navLink {
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: #14213a;
+}
+
+.navPill {
+  composes: navLink;
+  background: #e8eef6;
+  color: #070d18 !important;
+}
+
+.navPill:hover {
+  background: #ffffff;
+}
+
+/* ---------- Hero ---------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 56px;
+  padding-top: 64px;
+  padding-bottom: 80px;
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #94a4ba;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(44px, 6.4vw, 76px);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  margin: 22px 0 32px;
+  max-width: 30em;
+  font-size: 19px;
+  line-height: 1.5;
+  color: #b7c4d6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+
+.primary {
+  display: inline-block;
+  padding: 16px 28px;
+  border-radius: 12px;
+  background: #ffc629;
+  color: #13213a !important;
+  font-size: 17px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.primary:hover {
+  background: #ffd352;
+}
+
+.textLink {
+  font-size: 17px;
+  font-weight: 600;
+  text-underline-offset: 6px;
+}
+
+.art {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  background: #13213a;
+}
+
+.art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.artCard {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 14px 20px;
+  border-radius: 16px;
+  background: rgba(7, 13, 24, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.artButton {
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: #e8eef6;
+  color: #070d18 !important;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* ---------- How it works ---------- */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-bottom: 88px;
+}
+
+.step {
+  padding: 26px;
+  border-radius: 16px;
+  background: #0f1a2e;
+  border: 1px solid #1c2c49;
+}
+
+.step h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.step p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #b7c4d6;
+}
+
+/* ---------- Support page ---------- */
+
+.doc {
+  max-width: 720px;
+  padding-top: 48px;
+  padding-bottom: 88px;
+}
+
+.doc h1 {
+  margin: 0 0 14px;
+  font-size: clamp(40px, 5vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.doc h2 {
+  margin: 40px 0 10px;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.doc p {
+  margin: 0 0 12px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: #b7c4d6;
+}
+
+.contact {
+  margin: 28px 0 8px;
+  padding: 24px;
+  border-radius: 16px;
+  background: #0f1a2e;
+  border: 1px solid #1c2c49;
+}
+
+.contact p {
+  margin: 0;
+}
+
+.contact .primary {
+  margin-top: 16px;
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  margin-top: auto;
+  border-top: 1px solid #1c2c49;
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-top: 28px;
+  padding-bottom: 36px;
+  font-size: 14px;
+  color: #94a4ba;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.footerLinks a {
+  text-decoration: none;
+}
+
+.footerLinks a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    padding-top: 32px;
+    padding-bottom: 56px;
+  }
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 56px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hideSmall {
+    display: none;
+  }
+  .navLink {
+    padding: 8px 10px;
+  }
+  .brand span {
+    display: none;
+  }
+}

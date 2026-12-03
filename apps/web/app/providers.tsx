@@ -8,22 +8,40 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getApi } from '../lib/api';
 import { CropHost } from '../lib/cropper';
 import { webDevice } from '../lib/device';
+import { Landing } from './site/Landing';
 
-/** Sends signed-out people to sign-in, and signed-in people away from it. */
+/** Website pages that are plain HTML: no app, no account, rendered on the server. */
+const SITE_PAGES = ['/support'];
+
+/** True when this browser has a saved Supabase sign-in (it may have expired). */
+function hasSavedSession() {
+  try {
+    return Object.keys(window.localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sends signed-out people to sign-in, and signed-in people away from it.
+ * The home page is the exception: signed out, it shows the public landing page.
+ */
 function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const pathname = usePathname() as Route;
   const router = useRouter();
+  const onHome = pathname === '/';
   const onAuthPage = AUTH_ROUTES.includes(pathname);
   const isPublic = PUBLIC_ROUTES.includes(pathname);
   const allowed = isPublic || (loading ? false : session ? !onAuthPage : onAuthPage);
 
   useEffect(() => {
     if (loading || isPublic) return;
-    if (!session && !onAuthPage) router.replace('/sign-in');
+    if (!session && !onAuthPage && !onHome) router.replace('/sign-in');
     if (session && onAuthPage) router.replace('/');
-  }, [loading, session, onAuthPage, isPublic, router]);
+  }, [loading, session, onAuthPage, onHome, isPublic, router]);
 
+  if (onHome && !session) return loading && hasSavedSession() ? <Loading label="Loading…" /> : <Landing />;
   if (!allowed) return <Loading label="Loading…" />;
   return <>{children}</>;
 }
@@ -42,6 +60,8 @@ export function Providers({ children }: { children: ReactNode }) {
       setConfigError((e as Error).message);
     }
     setMounted(true);
+    // From here AuthGate decides what the home page shows (see layout.tsx).
+    delete document.documentElement.dataset.session;
   }, []);
 
   const nav = useMemo<Nav>(
@@ -54,6 +74,12 @@ export function Providers({ children }: { children: ReactNode }) {
     [router, pathname],
   );
 
+  if (SITE_PAGES.includes(pathname)) return <>{children}</>;
+  // The server can't see the sign-in (it's in localStorage), so it sends the
+  // landing page for the home page; layout.tsx hides it from signed-in visitors.
+  // With no saved sign-in, the home page stays a plain website: no app, so no
+  // intro splash or carpool notice on top of it.
+  if (pathname === '/' && (!mounted || !hasSavedSession())) return <Landing />;
   if (!mounted) return null;
   if (configError) {
     return (
