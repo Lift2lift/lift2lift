@@ -8,22 +8,59 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getApi } from '../lib/api';
 import { CropHost } from '../lib/cropper';
 import { webDevice } from '../lib/device';
+import { Landing } from './site/Landing';
 
-/** Sends signed-out people to sign-in, and signed-in people away from it. */
+/** Website pages that are plain HTML: no app, no account, rendered on the server. */
+const SITE_PAGES = ['/support'];
+
+/** Supabase's sign-in redirects (Google) come back to "/" with these in the URL. */
+const AUTH_CALLBACK = /[#&?](access_token|refresh_token|code|error_description)=/;
+
+/**
+ * True when this browser may be signed in: it has a saved Supabase sign-in
+ * (which may have expired), or it just came back from Google sign-in and the
+ * app still has to read the session from the URL.
+ */
+function maybeSignedIn() {
+  try {
+    if (AUTH_CALLBACK.test(window.location.search + window.location.hash)) return true;
+    return Object.keys(window.localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  } catch {
+    return false;
+  }
+}
+
+/** If checking a saved sign-in takes longer than this, show the landing page instead of a spinner. */
+const HOME_LOADING_LIMIT_MS = 8000;
+
+/**
+ * Sends signed-out people to sign-in, and signed-in people away from it.
+ * The home page is the exception: signed out, it shows the public landing page.
+ */
 function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const pathname = usePathname() as Route;
   const router = useRouter();
+  const onHome = pathname === '/';
   const onAuthPage = AUTH_ROUTES.includes(pathname);
   const isPublic = PUBLIC_ROUTES.includes(pathname);
   const allowed = isPublic || (loading ? false : session ? !onAuthPage : onAuthPage);
 
   useEffect(() => {
     if (loading || isPublic) return;
-    if (!session && !onAuthPage) router.replace('/sign-in');
+    if (!session && !onAuthPage && !onHome) router.replace('/sign-in');
     if (session && onAuthPage) router.replace('/');
-  }, [loading, session, onAuthPage, isPublic, router]);
+  }, [loading, session, onAuthPage, onHome, isPublic, router]);
 
+  // A hung token refresh shouldn't leave a signed-out visitor on a spinner.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const id = setTimeout(() => setSlow(true), HOME_LOADING_LIMIT_MS);
+    return () => clearTimeout(id);
+  }, [loading]);
+
+  if (onHome && !session) return loading && !slow && maybeSignedIn() ? <Loading label="Loading…" /> : <Landing />;
   if (!allowed) return <Loading label="Loading…" />;
   return <>{children}</>;
 }
@@ -42,6 +79,8 @@ export function Providers({ children }: { children: ReactNode }) {
       setConfigError((e as Error).message);
     }
     setMounted(true);
+    // From here AuthGate decides what the home page shows (see layout.tsx).
+    delete document.documentElement.dataset.session;
   }, []);
 
   const nav = useMemo<Nav>(
@@ -54,6 +93,12 @@ export function Providers({ children }: { children: ReactNode }) {
     [router, pathname],
   );
 
+  if (SITE_PAGES.includes(pathname)) return <>{children}</>;
+  // The server can't see the sign-in (it's in localStorage), so it sends the
+  // landing page for the home page; layout.tsx hides it from signed-in visitors.
+  // With no saved sign-in, the home page stays a plain website: no app, so no
+  // intro splash or carpool notice on top of it.
+  if (pathname === '/' && (!mounted || !maybeSignedIn())) return <Landing />;
   if (!mounted) return null;
   if (configError) {
     return (

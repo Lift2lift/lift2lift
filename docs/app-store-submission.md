@@ -4,7 +4,7 @@ Everything App Review needs, in order. Items marked **(you)** need your accounts
 
 ## 1. Before the first build
 
-- [x] **Support email.** `help@lift2lift.net` (`SUPPORT_EMAIL` in `packages/app/lib/config.ts`). Make sure the inbox exists before review. It appears in the privacy policy, terms and Account → Help. Use an inbox someone reads daily, because reports must be handled within 24 hours.
+- [x] **Support email.** `team@lift2lift.net` (`SUPPORT_EMAIL` in `packages/app/lib/config.ts`). Make sure the inbox exists before review. It appears in the privacy policy, terms and Account → Help. Use an inbox someone reads daily, because reports must be handled within 24 hours.
 - [ ] **(you) Legal review.** `packages/app/lib/legal.ts` holds the privacy policy and terms, written to match the code. Have a lawyer read them, then publish.
 - [x] **EAS project.** Linked to `@lif2lift/lift2lift` (`owner` and `extra.eas.projectId` in `app.json`). Push reminders need the project ID: without it, `getExpoPushTokenAsync` fails in a store build.
 - [x] **Bundle ID.** `app.lift2lift.ios`. It can't change after the first upload to App Store Connect.
@@ -23,7 +23,7 @@ npx supabase functions deploy insurance-check
 npx supabase functions deploy send-ride-reminders
 ```
 
-- [ ] **Deploy the website** (Vercel). Check that `https://lift2lift.vercel.app/privacy` and `/terms` load while signed out. App Store Connect needs the privacy URL.
+- [ ] **Deploy the website** (Vercel). Check that `https://www.lift2lift.net`, `/support`, `/privacy` and `/terms` load while signed out. Apple's developer enrollment needs a public company website, and App Store Connect needs the privacy and support URLs.
 - [ ] **Report alerts.** In Supabase go to Database → Webhooks → Create. Pick table `public.reports`, event `INSERT`, and point it at Slack, Zapier or email so new reports reach a person. Act on each one within 24 hours: delete the content or account in the dashboard, then set `resolved_at` and `resolution` on the report.
 - [ ] **Demo accounts.** Run `psql "$PROD_DB_URL" -v password="'<strong password>'" -f supabase/review/demo_accounts.sql`, then `SUPABASE_URL=https://vpkxesucfaofwazqgpni.supabase.co SUPABASE_SERVICE_ROLE_KEY=<key> supabase/review/upload_demo_avatars.sh` to give both demo profiles a photo. Without the photo, Edit profile spins forever. Run both again before each new submission so the demo rides are in the future.
 - [ ] **Live keys.** Check that the AWS keys used by `license-check` and `insurance-check` are set on the hosted project (`npx supabase secrets list`).
@@ -41,8 +41,9 @@ npx eas-cli submit --platform ios --latest
 **App information**
 - Name: Lift2Lift. Subtitle: Ski carpools for CU Boulder.
 - Category: Travel (secondary: Sports).
-- Privacy policy URL: `https://lift2lift.vercel.app/privacy`
-- Support URL: `https://lift2lift.vercel.app/terms` (or a support page), plus the support email.
+- Privacy policy URL: `https://www.lift2lift.net/privacy`
+- Support URL: `https://www.lift2lift.net/support`, plus the support email.
+- Marketing URL (optional): `https://www.lift2lift.net`
 - **Content rights:** the app shows user content (profiles, chat, reviews). Answer accordingly.
 
 **Age rating questionnaire.** Answer *Yes* to "unrestricted web access" only if you add it; the app has none. Answer *Yes* to user-generated content and to messaging/chat. The result is usually 17+. That's fine, because members must be 18+ college students.

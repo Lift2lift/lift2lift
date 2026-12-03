@@ -29,4 +29,4 @@ export const SITE_URL = 'https://www.lift2lift.net';
  * Where people (and App Review) reach a human. Shown in the privacy policy,
  * terms, and Account → Help. REPLACE before submitting to the App Store.
  */
-export const SUPPORT_EMAIL = 'help@lift2lift.net';
+export const SUPPORT_EMAIL = 'team@lift2lift.net';
