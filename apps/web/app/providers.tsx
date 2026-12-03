@@ -13,14 +13,25 @@ import { Landing } from './site/Landing';
 /** Website pages that are plain HTML: no app, no account, rendered on the server. */
 const SITE_PAGES = ['/support'];
 
-/** True when this browser has a saved Supabase sign-in (it may have expired). */
-function hasSavedSession() {
+/** Supabase's sign-in redirects (Google) come back to "/" with these in the URL. */
+const AUTH_CALLBACK = /[#&?](access_token|refresh_token|code|error_description)=/;
+
+/**
+ * True when this browser may be signed in: it has a saved Supabase sign-in
+ * (which may have expired), or it just came back from Google sign-in and the
+ * app still has to read the session from the URL.
+ */
+function maybeSignedIn() {
   try {
+    if (AUTH_CALLBACK.test(window.location.search + window.location.hash)) return true;
     return Object.keys(window.localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
   } catch {
     return false;
   }
 }
+
+/** If checking a saved sign-in takes longer than this, show the landing page instead of a spinner. */
+const HOME_LOADING_LIMIT_MS = 8000;
 
 /**
  * Sends signed-out people to sign-in, and signed-in people away from it.
@@ -41,7 +52,15 @@ function AuthGate({ children }: { children: ReactNode }) {
     if (session && onAuthPage) router.replace('/');
   }, [loading, session, onAuthPage, onHome, isPublic, router]);
 
-  if (onHome && !session) return loading && hasSavedSession() ? <Loading label="Loading…" /> : <Landing />;
+  // A hung token refresh shouldn't leave a signed-out visitor on a spinner.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const id = setTimeout(() => setSlow(true), HOME_LOADING_LIMIT_MS);
+    return () => clearTimeout(id);
+  }, [loading]);
+
+  if (onHome && !session) return loading && !slow && maybeSignedIn() ? <Loading label="Loading…" /> : <Landing />;
   if (!allowed) return <Loading label="Loading…" />;
   return <>{children}</>;
 }
@@ -79,7 +98,7 @@ export function Providers({ children }: { children: ReactNode }) {
   // landing page for the home page; layout.tsx hides it from signed-in visitors.
   // With no saved sign-in, the home page stays a plain website: no app, so no
   // intro splash or carpool notice on top of it.
-  if (pathname === '/' && (!mounted || !hasSavedSession())) return <Landing />;
+  if (pathname === '/' && (!mounted || !maybeSignedIn())) return <Landing />;
   if (!mounted) return null;
   if (configError) {
     return (
